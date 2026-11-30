@@ -182,6 +182,41 @@ describe("fluent public contract", () => {
     expect(h.requests[0]!.body).not.toHaveProperty("testmode");
     expect(() => builder.inLiveMode()).toThrow(/mode/);
   });
+  it("sends discount helpers as checkout discounts, appending in order", async () => {
+    const body = {
+      id: "checkout_discount",
+      links: { checkoutUrl: { href: "https://checkout.example.com/d" } },
+    };
+    const h = harness([{ body }, { body }]);
+    await h.vatly
+      .subscribe({ vatlyId: "customer_1" })
+      .toPlan("plan_1")
+      .withTrialDays(14)
+      .withAmountDiscount("10.00", "Launch")
+      .create();
+    await h.vatly
+      .checkoutBuilder()
+      .withItems([{ id: "product_1" }])
+      .withPercentageDiscount("12.5")
+      .create();
+    expect(h.requests[0]!.body.discounts).toEqual([
+      { description: "Launch", amount: { value: "10.00", currency: "EUR" } },
+    ]);
+    expect(h.requests[0]!.body.products).toEqual([{ id: "plan_1", quantity: 1, trialDays: 14 }]);
+    expect(h.requests[1]!.body.discounts).toEqual([{ percentage: "12.5" }]);
+    expect(h.vatly.checkoutBuilder().payload()).not.toHaveProperty("discounts");
+    const two = h.vatly
+      .checkoutBuilder()
+      .withPercentageDiscount(10)
+      .withAmountDiscount({ value: "5.00", currency: "EUR" });
+    expect(two.payload().discounts).toEqual([
+      { percentage: 10 },
+      { amount: { value: "5.00", currency: "EUR" } },
+    ]);
+    expect(two.payload({ discounts: [{ percentage: 20 }] }).discounts).toEqual([
+      { percentage: 20 },
+    ]);
+  });
   it("exposes the hosted URL and API fields on one-off checkouts too", async () => {
     const body = {
       id: "checkout_one_off",

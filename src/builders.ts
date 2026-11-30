@@ -1,7 +1,9 @@
 import type {
   BillingAddress,
+  CheckoutDiscount,
   CheckoutProduct,
   CreateCheckoutRequest,
+  EurMoney,
   Metadata,
   RequestOptions,
 } from "@getvatly/sdk";
@@ -38,6 +40,32 @@ export class CheckoutBuilder {
   }
   withBillingAddress(address: BillingAddress): this {
     this.data.billingAddress = address;
+    return this;
+  }
+  /**
+   * Take a percentage off each product's first payment; renewals are charged
+   * the full price. For a subscription on trial, that is its first payment after
+   * the trial. Above 0 and below 100, at most three decimals. Each call adds a
+   * discount; Vatly takes one per checkout for now and answers a second with 422.
+   */
+  withPercentageDiscount(percentage: number | string, description?: string): this {
+    return this.addDiscount({ percentage }, description);
+  }
+  /**
+   * Take a fixed EUR amount, such as `"10.00"`, off the products' first payments.
+   * It is on the products' tax basis: excluding taxes on tax-exclusive prices,
+   * including them on tax-inclusive ones. Each call adds a discount; Vatly takes
+   * one per checkout for now and answers a second with 422.
+   */
+  withAmountDiscount(amount: EurMoney | string, description?: string): this {
+    const money: EurMoney =
+      typeof amount === "string" ? { value: amount, currency: "EUR" } : { ...amount };
+    return this.addDiscount({ amount: money }, description);
+  }
+  private addDiscount(discount: CheckoutDiscount, description?: string): this {
+    const entry: CheckoutDiscount =
+      description === undefined ? discount : { description, ...discount };
+    this.data.discounts = [...(this.data.discounts ?? []), entry];
     return this;
   }
   withItems(items: readonly CheckoutProduct[]): this {
