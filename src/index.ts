@@ -10,7 +10,7 @@ import { OrderHandle, SubscriptionHandle } from "./handles.js";
 import { WebhookProcessor } from "./webhooks.js";
 
 /** This package's version, sent as `getvatly/fluent/<version>` in the API client's User-Agent. */
-export const FLUENT_VERSION = "0.1.0-alpha.4";
+export const FLUENT_VERSION = "0.1.0-alpha.5";
 
 /** Composes the SDK with driver-owned persistence; it never constructs another transport. */
 export class Vatly {

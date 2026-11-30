@@ -5,12 +5,24 @@ Every alpha release may include breaking changes; pin exact versions.
 
 ## [Unreleased]
 
+## 0.1.0-alpha.5
+
 ### Added
 
+- `withPercentageDiscount(percentage, description?)` and
+  `withAmountDiscount(amount, description?)` on the checkout and subscription
+  builders add a checkout discount. It reduces each product's first payment,
+  after the trial for a subscription on trial. A string amount is in EUR, on the
+  products' tax basis. Each call adds one; Vatly takes one per checkout for now
+  and answers a second with `422`. `discounts` in `create()` overrides still win.
 - `new Vatly({ api })` adds `getvatly/fluent/<version>` to the API client's
   User-Agent and `Vatly-Client-Info`, after the SDK's own token, with the SDK's
-  `addVersionString()`. On an SDK without that method (0.3.0-alpha.5) nothing
-  changes. `FLUENT_VERSION` exports the version.
+  `addVersionString()`. `FLUENT_VERSION` exports the version.
+
+### Changed
+
+- Requires `@getvatly/sdk` 0.3.0-alpha.6, which adds checkout and order
+  discounts and `addVersionString()`.
 
 ## 0.1.0-alpha.4
 
