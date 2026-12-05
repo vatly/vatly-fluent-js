@@ -5,6 +5,28 @@ Every alpha release may include breaking changes; pin exact versions.
 
 ## [Unreleased]
 
+## 0.1.0-alpha.6
+
+### Added
+
+- `order.discounts()`, `order.hasDiscount()` and `order.discountAmount()` on the
+  order handle: the order's discounts, whether it has any, and what they take
+  off excluding taxes, as a bigint in minor units. Each line's share stays on
+  `line.discounts` from `order.lines()`. An unknown `discountType` is passed
+  through as is.
+
+### Changed
+
+- `order.paid` and `order.payment_failed` handling stores order and line
+  `discounts` as empty lists when a delivery signed before orders carried
+  discounts omits them.
+
+### Dependencies
+
+- The `@getvatly/sdk` peer dependency is now the range `^0.3.0-alpha.6` instead
+  of exactly `0.3.0-alpha.6`, so installing the latest SDK alongside Fluent no
+  longer fails with `ERESOLVE`. Development and tests run on `0.3.0-alpha.8`.
+
 ## 0.1.0-alpha.5
 
 ### Added

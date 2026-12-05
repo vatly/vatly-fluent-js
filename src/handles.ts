@@ -132,4 +132,15 @@ export class OrderHandle {
   async lines() {
     return (await this.model()).lines;
   }
+  /** Every discount on the order, once each; each line's share is on `line.discounts`. */
+  async discounts() {
+    return (await this.model()).discounts;
+  }
+  async hasDiscount() {
+    return (await this.discounts()).length > 0;
+  }
+  /** What the order's discounts take off, excluding taxes, in minor units of the order's currency. */
+  async discountAmount() {
+    return (await this.discounts()).reduce((sum, d) => sum + toMinorUnits(d.amount), 0n);
+  }
 }

@@ -373,6 +373,28 @@ describe("fluent public contract", () => {
     expect((await order.model()).status).toBe("paid");
     expect(h.requests).toHaveLength(1);
   });
+  it("reads order discounts and sums their amounts excluding taxes", async () => {
+    const discount = (id: string, value: string, discountType: string | null) => ({
+      id,
+      description: null,
+      discountType,
+      percentage: discountType === "percentage" ? "20.00" : null,
+      amount: { value, currency: "USD" },
+    });
+    const discounts = [
+      discount("discount_1", "8.26", "percentage"),
+      discount("discount_2", "0.05", "some_future_type"),
+    ];
+    const h = harness([{ body: { id: "o", discounts } }, { body: { id: "p", discounts: [] } }]);
+    const order = h.vatly.order("o");
+    expect(await order.discounts()).toEqual(discounts);
+    expect(await order.hasDiscount()).toBe(true);
+    expect(await order.discountAmount()).toBe(831n);
+    const plain = h.vatly.order("p");
+    expect(await plain.hasDiscount()).toBe(false);
+    expect(await plain.discountAmount()).toBe(0n);
+    expect(h.requests).toHaveLength(2);
+  });
 });
 
 describe("signed webhook processing", () => {
@@ -483,7 +505,34 @@ describe("signed webhook processing", () => {
       null,
     ]);
     expect(stored?.lines[2]?.relatedResources).toBeNull();
+    expect(stored?.discounts).toEqual([]);
+    expect(stored?.lines.map((l) => l.discounts)).toEqual([[], [], []]);
     expect(h.dispatched.map((e) => e.eventName)).toEqual(["local.order_created", "order.paid"]);
+  });
+
+  it("stores signed order and line discounts as delivered, unknown types included", async () => {
+    const h = harness();
+    const discount = {
+      id: "discount_1",
+      description: "Launch",
+      discountType: "coupon_bundle",
+      percentage: null,
+      amount: { value: "8.26", currency: "EUR" },
+    };
+    const order = {
+      id: "order_2",
+      customerId: null,
+      status: "paid",
+      discounts: [discount],
+      lines: [
+        { id: "line_1", resource: "orderline", relatedResources: null, discounts: [discount] },
+      ],
+    };
+    const raw = envelope("order.paid", order);
+    await h.vatly.webhookProcessor().handle(raw, signature(raw));
+    const [stored] = h.orders.all();
+    expect(stored?.discounts).toEqual([discount]);
+    expect(stored?.lines[0]?.discounts).toEqual([discount]);
   });
 
   it("verifies before touching state, persists signed data, deduplicates, and dispatches after reactions", async () => {

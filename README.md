@@ -32,7 +32,8 @@ pnpm pack
 
 Development and consumers both use the published registry SDK, not a vendored
 snapshot. Install the SDK alongside Fluent (a peer dependency). Each Fluent release
-requires one exact SDK version because alpha releases may contain breaking changes.
+accepts a range of SDK alphas, starting at the first one it needs, so the latest
+SDK installs alongside it. Development runs against the latest SDK.
 
 ## API-only usage
 
@@ -169,8 +170,8 @@ the actual installed SDK; the demo runs both packages inside real local workerd.
 
 1. Keep the source repository `vatly/vatly-fluent-js` public when publishing with
    provenance. The npm package name stays `@getvatly/fluent`.
-2. Publish the SDK version required by `package.json` first. The workflow checks that the
-   exact SDK peer is available on npm before staging Fluent.
+2. Publish the SDK versions required by `package.json` first. The workflow checks that an
+   SDK version in the peer range is available on npm before staging Fluent.
 3. Configure a GitHub Actions trusted publisher in npm package settings:
    organization `vatly`, repository `vatly-fluent-js`, workflow `release.yml`, no
    environment. Stage-only permission is sufficient; no npm token, direct publish,

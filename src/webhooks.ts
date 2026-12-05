@@ -131,7 +131,13 @@ export class WebhookProcessor {
       case "order.paid":
       case "order.payment_failed": {
         if (!this.wiring.orders) break;
-        const result = await this.persist<Order>(this.wiring.orders, event.object);
+        // Deliveries frozen before orders carried discounts omit them; store them as empty.
+        const order = event.object;
+        const result = await this.persist<Order>(this.wiring.orders, {
+          ...order,
+          discounts: order.discounts ?? [],
+          lines: order.lines.map((line) => ({ ...line, discounts: line.discounts ?? [] })),
+        });
         if (result.created && result.record && event.eventName === "order.paid")
           await this.wiring.events?.dispatch({
             known: true,
