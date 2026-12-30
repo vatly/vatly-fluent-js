@@ -7,8 +7,9 @@ import type {
   UpdateCustomerRequest,
 } from "@getvatly/sdk";
 import {
+  CustomerAlreadyBoundError,
   type CustomerProfile,
-  FluentError,
+  IncompleteInformationError,
   type Wiring,
   assertMetadata,
   required,
@@ -58,8 +59,8 @@ export class CustomerService {
     extra: Partial<CreateCustomerRequest> = {},
     opts?: RequestOptions,
   ) {
-    if (await this.bindings.vatlyCustomerIdFor(hostId))
-      throw new FluentError("Host customer is already bound.");
+    const existing = await this.bindings.vatlyCustomerIdFor(hostId);
+    if (existing) throw new CustomerAlreadyBoundError(hostId, null, existing);
     const customer = await this.create(profile, extra, opts);
     await this.attribute(customer.id, hostId);
     return customer;
@@ -70,7 +71,8 @@ export class CustomerService {
     opts?: RequestOptions,
   ) {
     const email = extra.email ?? profile.email;
-    if (!email) throw new FluentError("An email is required to create a customer.");
+    if (!email)
+      throw new IncompleteInformationError("An email is required to create a customer.", ["email"]);
     assertMetadata(extra.metadata);
     return this.wiring.api.customers.create({ name: profile.name, ...extra, email }, opts);
   }
@@ -89,7 +91,12 @@ export class CustomerService {
       this.bindings.hostCustomerIdFor(vatlyId),
     ]);
     if ((existingVatly && existingVatly !== vatlyId) || (existingHost && existingHost !== hostId))
-      throw new FluentError("Customer is already bound to a different identity.");
+      throw new CustomerAlreadyBoundError(
+        hostId,
+        vatlyId,
+        existingVatly && existingVatly !== vatlyId ? existingVatly : null,
+        existingHost && existingHost !== hostId ? existingHost : null,
+      );
     await this.bindings.bind(vatlyId, hostId);
   }
   async findByHostCustomerId(hostId: string) {

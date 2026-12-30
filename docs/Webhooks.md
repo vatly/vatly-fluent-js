@@ -65,6 +65,102 @@ Write to an outbox in `events.dispatch`. Send email and make network calls from 
 worker after commit. Deliveries can arrive out of order; reconcile conflicting
 snapshots with the API.
 
+## A complete Postgres driver
+
+`Wiring` is fixed per `Vatly` instance, so drivers find the open transaction
+through `AsyncLocalStorage` instead of a shared variable. This sketch uses
+[`pg`](https://node-postgres.com); any database with transactions works the same.
+
+```sql
+create table vatly_webhook_calls (
+  event_id text primary key,
+  event_name text not null,
+  payload jsonb not null,           -- the redacted copy
+  processed_at timestamptz,
+  received_at timestamptz not null default now()
+);
+create table vatly_subscriptions (
+  id text primary key,
+  host_customer_id text,
+  data jsonb not null
+);
+```
+
+```ts
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Pool, PoolClient } from 'pg';
+import type { LocalSubscription, Repository, WebhookCalls } from '@getvatly/fluent';
+
+const tx = new AsyncLocalStorage<PoolClient>();
+
+export function db(pool: Pool) {
+  // Inside processing, use the webhook's transaction; elsewhere, the pool.
+  const q = () => tx.getStore() ?? pool;
+
+  const webhookCalls: WebhookCalls = {
+    async process(event, work, retained) {
+      const client = await pool.connect();
+      try {
+        await client.query('begin');
+        // Claim the signed id; a committed row means the event is already done.
+        const claim = await client.query(
+          `insert into vatly_webhook_calls (event_id, event_name, payload)
+           values ($1, $2, $3)
+           on conflict (event_id) do update set event_id = excluded.event_id
+           returning processed_at`,
+          [event.id, event.eventName, retained],
+        );
+        if (claim.rows[0].processed_at) {
+          await client.query('rollback');
+          return false;
+        }
+        await tx.run(client, work);
+        await client.query(
+          'update vatly_webhook_calls set processed_at = now() where event_id = $1',
+          [event.id],
+        );
+        await client.query('commit');
+        return true;
+      } catch (error) {
+        await client.query('rollback');
+        throw error; // Answer 500 so Vatly retries.
+      } finally {
+        client.release();
+      }
+    },
+  };
+
+  const subscriptions: Repository<LocalSubscription> = {
+    async findByVatlyId(id) {
+      const { rows } = await q().query('select data from vatly_subscriptions where id = $1', [id]);
+      return rows[0]?.data ?? null;
+    },
+    async store(data) {
+      await q().query(
+        'insert into vatly_subscriptions (id, host_customer_id, data) values ($1, $2, $3)',
+        [data.id, data.hostCustomerId, data],
+      );
+      return data;
+    },
+    async update(id, data) {
+      // undefined fields are dropped by JSON; null clears a field.
+      const { rows } = await q().query(
+        'update vatly_subscriptions set data = data || $2::jsonb where id = $1 returning data',
+        [id, JSON.stringify(data)],
+      );
+      return rows[0].data;
+    },
+  };
+
+  return { webhookCalls, subscriptions };
+}
+```
+
+Pass both into `new Vatly({ api, webhookSecret, ...db(pool) })`. The `on conflict`
+row lock makes a concurrent delivery of the same event wait for the first to
+commit or roll back, so the work runs once. Orders, refunds, chargebacks, bindings
+and your outbox follow the `subscriptions` pattern: query through `q()`.
+
 ## What Fluent persists
 
 | Event | Built-in action when the repository is wired |

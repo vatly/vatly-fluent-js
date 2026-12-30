@@ -7,6 +7,17 @@ Every alpha release may include breaking changes; pin exact versions.
 
 ### Added
 
+- `vatly.subscription(id)` acts on a subscription by its id alone, with no
+  stored record. `model()` returns null until swap, resume or sync saves it, and
+  `state()` throws `IncompleteInformationError` until then. Passing a record
+  works as before and keeps `model()` typed as `LocalSubscription`.
+- Typed errors, all subclasses of `FluentError`: `IncompleteWiringError`
+  (`dependency`), `IncompleteInformationError` (`fields`), `InvalidInputError`
+  and `CustomerAlreadyBoundError` (`hostCustomerId`, `attemptedVatlyCustomerId`,
+  `existingVatlyCustomerId`, `existingHostCustomerId`).
+- Docs: a complete Postgres webhook driver with one transaction per event,
+  `withBillingAddress()` in Checkouts, and the typed errors in Configuration.
+
 - `WebhookCalls.process(event, work, retained)` receives a third argument: the
   verified envelope with personal data redacted, for the webhook-call log. Every
   string in the object's `customerDetails`, `billingAddress`, `shippingAddress`
@@ -14,6 +25,13 @@ Every alpha release may include breaking changes; pin exact versions.
   does. Retain `retained` instead of `event`. Existing two-argument
   implementations keep compiling. `redactWebhookEvent()`, `REDACTED` and
   `PERSONAL_FIELDS` are exported.
+
+### Changed
+
+- `subscription.updateBilling()` throws `IncompleteInformationError` instead of
+  a plain `Error` when a redirect URL is missing; its `fields` names which.
+- `cancel()` is documented as ending the subscription at the end of the billing
+  period, as the API does.
 
 ### Fixed
 

@@ -4,6 +4,11 @@ Change an existing subscription with `vatly.subscription(localRecord)`. Load and
 authorize the record from your [repository](CoreConcepts.md); wire that repository
 into `Vatly` so swap, resume, and sync can save changes.
 
+When you only have the id, call `vatly.subscription(id)`. Every API call works the
+same; `model()` returns null until swap, resume or sync saves the subscription,
+and `state()` throws `IncompleteInformationError` until then. Authorize the id
+before acting on it.
+
 ## Change plan or quantity
 
 ```ts

@@ -79,11 +79,59 @@ export interface Wiring {
   additionalWebhookReactions?: readonly WebhookReaction[];
 }
 
+/** Base class of every error Fluent throws itself; SDK errors pass through unchanged. */
 export class FluentError extends Error {
   override name = "FluentError";
 }
+/** A feature was used whose dependency is missing from `Wiring`, such as `subscriptions`. */
+export class IncompleteWiringError extends FluentError {
+  override name = "IncompleteWiringError";
+  constructor(readonly dependency: string) {
+    super(`Missing wiring: ${dependency}`);
+  }
+}
+/** Information a request needs is missing, such as redirect URLs, items or an email. */
+export class IncompleteInformationError extends FluentError {
+  override name = "IncompleteInformationError";
+  constructor(
+    message: string,
+    readonly fields: readonly string[],
+  ) {
+    super(message);
+  }
+}
+/** Input the API would refuse, caught before any request is sent. */
+export class InvalidInputError extends FluentError {
+  override name = "InvalidInputError";
+}
+/**
+ * A customer binding would be overwritten. `existingVatlyCustomerId` is the Vatly
+ * customer the host customer is already bound to; `existingHostCustomerId` is the
+ * host customer the Vatly customer is already bound to. `attemptedVatlyCustomerId`
+ * is null when Fluent was asked to create a new Vatly customer.
+ */
+export class CustomerAlreadyBoundError extends FluentError {
+  override name = "CustomerAlreadyBoundError";
+  constructor(
+    readonly hostCustomerId: string,
+    readonly attemptedVatlyCustomerId: string | null,
+    readonly existingVatlyCustomerId: string | null,
+    readonly existingHostCustomerId: string | null = null,
+  ) {
+    super(
+      attemptedVatlyCustomerId === null
+        ? `Host customer "${hostCustomerId}" is already bound to Vatly customer "${existingVatlyCustomerId}".`
+        : `Cannot bind host customer "${hostCustomerId}" to Vatly customer "${attemptedVatlyCustomerId}": ${[
+            existingVatlyCustomerId && `the host customer is bound to "${existingVatlyCustomerId}"`,
+            existingHostCustomerId && `the Vatly customer is bound to "${existingHostCustomerId}"`,
+          ]
+            .filter(Boolean)
+            .join(" and ")}.`,
+    );
+  }
+}
 export function required<T>(value: T | undefined, name: string): T {
-  if (value === undefined) throw new FluentError(`Missing wiring: ${name}`);
+  if (value === undefined) throw new IncompleteWiringError(name);
   return value;
 }
 
@@ -91,15 +139,16 @@ export function required<T>(value: T | undefined, name: string): T {
 export function assertMetadata(metadata: unknown): void {
   if (metadata === undefined || metadata === null) return;
   if (typeof metadata !== "object" || Array.isArray(metadata))
-    throw new FluentError("Metadata must be an object of string values.");
+    throw new InvalidInputError("Metadata must be an object of string values.");
   const entries = Object.entries(metadata);
-  if (entries.length > 50) throw new FluentError("Metadata allows at most 50 keys.");
+  if (entries.length > 50) throw new InvalidInputError("Metadata allows at most 50 keys.");
   for (const [key, value] of entries) {
-    if (key.length > 40) throw new FluentError(`Metadata key "${key}" exceeds 40 characters.`);
+    if (key.length > 40)
+      throw new InvalidInputError(`Metadata key "${key}" exceeds 40 characters.`);
     if (typeof value !== "string")
-      throw new FluentError(`Metadata value for "${key}" must be a string.`);
+      throw new InvalidInputError(`Metadata value for "${key}" must be a string.`);
     if (value.length > 500)
-      throw new FluentError(`Metadata value for "${key}" exceeds 500 characters.`);
+      throw new InvalidInputError(`Metadata value for "${key}" exceeds 500 characters.`);
   }
 }
 

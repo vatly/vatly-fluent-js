@@ -19,7 +19,7 @@ Source: `vatly/vatly-fluent-php` at
 | Webhook processor/factory/reactions | `vatly.webhookProcessor()`; automatic built-ins + extension reactions |
 | Dedicated event classes | discriminated SDK events with full signed resources |
 | FakeVatly recording hierarchy | inject SDK fetch in tests (no duplicate API to maintain) |
-| Exception marker / ApiCallFailed wrapper | native SDK errors preserved; `FluentError` for local validation |
+| Exception marker / ApiCallFailed wrapper | native SDK errors preserved; typed `FluentError` subclasses for local validation, wiring and bindings |
 
 Intentional differences: async operations, no Laravel/PHP containers or action
 classes, no duplicate config object, no inherited fake hierarchy, no DTO money
@@ -29,7 +29,8 @@ separate local line-reader adapter. Consumers can persist the full signed lines.
 
 The PHP webhook audit contract alone does not guarantee atomic deduplication.
 This port explicitly delegates transactional execution and signed-id deduplication
-to the host driver; the demo implements and tests this using SQLite. Event shape,
+to the host driver; [Webhooks](docs/Webhooks.md#a-complete-postgres-driver) shows a
+complete driver. Event shape,
 tax details, metadata, and testmode remain intact rather than being flattened into
 per-event PHP classes. Optional refund/chargeback repositories gate persistence,
 not event dispatch. Financial records remain segregated by the resource testmode;

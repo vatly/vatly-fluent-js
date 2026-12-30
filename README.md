@@ -154,9 +154,10 @@ delivery names remain available. Resource schemas are compile-time types, not
 runtime schema validation. Reconcile out-of-order snapshots with the API; this
 port does not claim event-time ordering across separate delivery ids.
 
-Catch SDK `VatlyError` subclasses unchanged; Fluent validation/wiring failures use
-`FluentError` in most cases. Missing billing-update redirects currently throw a
-plain `Error`. No PHP-style exception wrapper hides SDK status/details/cause.
+Catch SDK `VatlyError` subclasses unchanged. Fluent's own failures are typed
+subclasses of `FluentError` (`IncompleteWiringError`, `IncompleteInformationError`,
+`InvalidInputError`, `CustomerAlreadyBoundError`); see [errors](docs/Configuration.md#handle-errors-and-retries).
+No PHP-style exception wrapper hides SDK status/details/cause.
 
 ## Test helpers and edge
 
@@ -164,7 +165,7 @@ plain `Error`. No PHP-style exception wrapper hides SDK status/details/cause.
 They mutate the real test account and must only be used with explicit permission.
 For isolated tests, inject an SDK `fetch` implementation rather than inventing a
 parallel FakeVatly API. `pnpm test` exercises the public fluent surface through
-the actual installed SDK; the demo runs both packages inside real local workerd.
+the actual installed SDK.
 
 ## Publishing
 

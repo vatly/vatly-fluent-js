@@ -17,7 +17,7 @@ export class Vatly {
   readonly customers: CustomerService;
   constructor(readonly wiring: Wiring) {
     this.customers = new CustomerService(wiring);
-    // SDK 0.3.0-alpha.5 has no addVersionString(); the request goes out without the token.
+    // Clients older than SDK 0.3.0-alpha.6 have no addVersionString(); those requests go out without the token.
     const api = wiring.api as { addVersionString?: (versionString: string) => void };
     api.addVersionString?.(`getvatly/fluent/${FLUENT_VERSION}`);
   }
@@ -39,8 +39,11 @@ export class Vatly {
   subscribe(profile: CustomerProfile = {}) {
     return new SubscriptionBuilder(this.wiring, profile);
   }
-  subscription(record: LocalSubscription) {
-    return new SubscriptionHandle(this.wiring, record);
+  /** Pass the stored record, or only its id when you need no local state. */
+  subscription(record: LocalSubscription): SubscriptionHandle<LocalSubscription>;
+  subscription(id: string): SubscriptionHandle<LocalSubscription | null>;
+  subscription(recordOrId: LocalSubscription | string) {
+    return new SubscriptionHandle<LocalSubscription | null>(this.wiring, recordOrId);
   }
   order(id: string) {
     return new OrderHandle(this.wiring, id);

@@ -9,8 +9,11 @@ import {
 } from "@getvatly/sdk";
 import { describe, expect, it } from "vitest";
 import {
+  CustomerAlreadyBoundError,
   type DomainEvent,
   FLUENT_VERSION,
+  FluentError,
+  IncompleteInformationError,
   type LocalSubscription,
   type Repository,
   Vatly,
@@ -299,10 +302,57 @@ describe("fluent public contract", () => {
     const h = harness([{ body: { id: "c", email: "a@b.com" } }]);
     await h.vatly.customers.createFor("host", { email: "a@b.com" });
     await h.vatly.customers.attribute("c", "host");
-    await expect(h.vatly.customers.attribute("other", "host")).rejects.toThrow(/bound/);
-    await expect(h.vatly.customers.attribute("c", "other-host")).rejects.toThrow(/bound/);
-    await expect(h.vatly.customers.createFor("host", { email: "a@b.com" })).rejects.toThrow(
-      /bound/,
+    await expect(h.vatly.customers.attribute("other", "host")).rejects.toMatchObject({
+      name: "CustomerAlreadyBoundError",
+      hostCustomerId: "host",
+      attemptedVatlyCustomerId: "other",
+      existingVatlyCustomerId: "c",
+      existingHostCustomerId: null,
+    });
+    await expect(h.vatly.customers.attribute("c", "other-host")).rejects.toMatchObject({
+      hostCustomerId: "other-host",
+      attemptedVatlyCustomerId: "c",
+      existingVatlyCustomerId: null,
+      existingHostCustomerId: "host",
+    });
+    const error = await h.vatly.customers.createFor("host", { email: "a@b.com" }).catch((e) => e);
+    expect(error).toBeInstanceOf(CustomerAlreadyBoundError);
+    expect(error).toBeInstanceOf(FluentError);
+    expect(error).toMatchObject({ attemptedVatlyCustomerId: null, existingVatlyCustomerId: "c" });
+  });
+  it("acts on a subscription by id alone and saves the API's answer locally", async () => {
+    const h = harness([
+      { status: 204 },
+      {
+        body: {
+          ...subscription,
+          status: "on_grace_period",
+          canceledAt: "2026-12-29T00:00:00Z",
+          renewedUntil: "2027-01-29T00:00:00Z",
+        },
+      },
+    ]);
+    h.subscriptions.store({ ...subscription, hostCustomerId: null, endsAt: null });
+    const handle = h.vatly.subscription("sub_1");
+    expect(handle.model()).toBeNull();
+    expect(() => handle.state()).toThrow(IncompleteInformationError);
+    await handle.cancel();
+    expect(new URL(h.requests[0]!.url).pathname).toBe("/v1/subscriptions/sub_1");
+    const synced = await handle.sync();
+    expect(synced.model().endsAt).toBe("2027-01-29T00:00:00Z");
+    expect(synced.state(Date.parse("2027-01-01")).onGracePeriod).toBe(true);
+  });
+  it("names the missing billing redirect and the missing wiring in typed errors", async () => {
+    const h = harness();
+    h.wiring.redirectUrlCanceled = undefined;
+    const record = { ...subscription, hostCustomerId: null, endsAt: null };
+    await expect(h.vatly.subscription(record).updateBilling()).rejects.toMatchObject({
+      name: "IncompleteInformationError",
+      fields: ["redirectUrlCanceled"],
+    });
+    h.wiring.webhookCalls = undefined;
+    expect(() => h.vatly.webhookProcessor()).toThrow(
+      expect.objectContaining({ name: "IncompleteWiringError", dependency: "webhookCalls" }),
     );
   });
   it("forwards the server email filter across pages rather than normalizing locally", async () => {
