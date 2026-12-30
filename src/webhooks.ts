@@ -37,14 +37,18 @@ export class WebhookModeMismatchError extends VatlyInvalidSignatureError {
 /** Signed snapshots are authoritative; processing does not make follow-up API requests. */
 export class WebhookProcessor {
   constructor(private readonly wiring: Wiring) {
-    required(wiring.webhookSecret, "webhookSecret");
     required(wiring.webhookCalls, "webhookCalls");
   }
+  /**
+   * A missing or blank `webhookSecret` refuses every delivery at this point, so the
+   * route can answer 503 and Vatly retries once it is set. From `@getvatly/sdk` 1.0
+   * the error is `VatlyWebhookSecretNotConfiguredError`, a `VatlyInvalidSignatureError`.
+   */
   async handle(raw: RawBody, signature: string | null, options?: VerifyOptions) {
     const event = await constructWebhookEvent(
       raw,
       signature,
-      required(this.wiring.webhookSecret, "webhookSecret"),
+      this.wiring.webhookSecret ?? [],
       options,
     );
     if (event.testmode !== (this.wiring.api.mode === "test"))

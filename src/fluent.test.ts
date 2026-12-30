@@ -742,6 +742,18 @@ describe("signed webhook processing", () => {
       hostCustomerId: null,
     });
   });
+  it("refuses every delivery without storing anything while the webhook secret is missing or blank", async () => {
+    for (const webhookSecret of [undefined, "", []] as const) {
+      const h = harness();
+      h.wiring.webhookSecret = webhookSecret;
+      const raw = envelope("subscription.started", subscription);
+      await expect(h.vatly.webhookProcessor().handle(raw, signature(raw))).rejects.toBeInstanceOf(
+        VatlyInvalidSignatureError,
+      );
+      expect(h.subscriptions.all()).toHaveLength(0);
+      expect(h.retained).toHaveLength(0);
+    }
+  });
   it("retries failed reactions instead of marking the delivery complete", async () => {
     const h = harness();
     let fail = true;

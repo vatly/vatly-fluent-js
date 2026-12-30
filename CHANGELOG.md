@@ -28,12 +28,22 @@ Every alpha release may include breaking changes; pin exact versions.
 
 ### Changed
 
+- `webhookProcessor()` no longer throws when `webhookSecret` is missing. Each
+  delivery is refused in `handle()` instead, before anything is stored. With
+  `@getvatly/sdk` 1.0 the error is `VatlyWebhookSecretNotConfiguredError`, so the
+  route can answer 503 and Vatly retries; the Webhooks route example does this.
+
 - `subscription.updateBilling()` throws `IncompleteInformationError` instead of
   a plain `Error` when a redirect URL is missing; its `fields` names which.
 - `cancel()` is documented as ending the subscription at the end of the billing
   period, as the API does.
 
 ### Fixed
+
+- With `@getvatly/sdk` 1.0, `order.reversedSubtotal()`, `refundableSubtotal()`,
+  `discountAmount()` and the reversal predicates count in the currency's own
+  minor unit, so a JPY amount is no longer multiplied by 100. Fluent needs no
+  change; the SDK's `toMinorUnits()` reads the currency.
 
 - A subscription in its grace period no longer looks ended at the moment of
   cancellation. Webhook reactions and `sync()` set `endsAt` to `endedAt`, else,

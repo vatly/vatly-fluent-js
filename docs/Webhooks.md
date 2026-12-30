@@ -14,6 +14,10 @@ export function webhookRoute(vatly: Vatly) {
       const processed = await vatly.webhookProcessor().handleRequest(request);
       return new Response(null, { status: processed ? 201 : 200 });
     } catch (error) {
+      // No secret configured yet: answer 503 so Vatly retries once it is set.
+      if (error instanceof Error && error.name === 'VatlyWebhookSecretNotConfiguredError') {
+        return new Response('Webhook secret not configured', { status: 503 });
+      }
       if (error instanceof VatlyInvalidSignatureError) {
         return new Response('Invalid signature', { status: 400 });
       }
@@ -28,6 +32,11 @@ Set `webhookSecret`, `webhookCalls`, and the repositories you want updated in
 [configuration](Configuration.md). This route needs no browser session; signatures
 authenticate deliveries. Pass the original unread request, not reserialized JSON.
 For raw bytes, use `processor.handle(rawBody, signatureHeader)`.
+
+A missing, empty or blank `webhookSecret` refuses every delivery before anything
+is stored. From `@getvatly/sdk` 1.0 it throws `VatlyWebhookSecretNotConfiguredError`,
+a subclass of `VatlyInvalidSignatureError`, so check it first as above; earlier SDKs
+report it as an invalid signature.
 
 The SDK checks `Vatly-Signature` HMAC and timestamp before touching storage.
 Keep timestamp checks enabled. To rotate secrets, set `webhookSecret` to an array
