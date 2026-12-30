@@ -340,7 +340,7 @@ describe("fluent public contract", () => {
     await handle.cancel();
     expect(new URL(h.requests[0]!.url).pathname).toBe("/v1/subscriptions/sub_1");
     const synced = await handle.sync();
-    expect(synced.model().endsAt).toBe("2027-01-29T00:00:00Z");
+    expect(synced.model()?.endsAt).toBe("2027-01-29T00:00:00Z");
     expect(synced.state(Date.parse("2027-01-01")).onGracePeriod).toBe(true);
   });
   it("names the missing billing redirect and the missing wiring in typed errors", async () => {
@@ -753,6 +753,29 @@ describe("signed webhook processing", () => {
     await send("subscription.resumed", subscription);
     expect(h.subscriptions.all()[0]).toMatchObject({ endsAt: null, canceledAt: null });
   });
+  it("never lets an old snapshot from a grace period cancel a resumed subscription", async () => {
+    const h = harness();
+    const send = async (name: string, object: object) => {
+      const raw = envelope(name, object);
+      await h.vatly.webhookProcessor().handle(raw, signature(raw));
+    };
+    const grace = {
+      ...subscription,
+      status: "on_grace_period",
+      canceledAt: "2027-01-02T00:00:00Z",
+      cancellationReason: "requested_by_customer",
+      renewedUntil: "2027-02-01T00:00:00Z",
+    };
+    await send("subscription.started", subscription);
+    await send("subscription.canceled_with_grace_period", grace);
+    await send("subscription.resumed", { ...subscription, renewedUntil: "2027-02-01T00:00:00Z" });
+    // A retried delivery signed during the grace period, then the next renewal.
+    await send("subscription.billing_updated", grace);
+    await send("subscription.updated", { ...subscription, renewedUntil: "2027-03-01T00:00:00Z" });
+    const local = h.subscriptions.all()[0]!;
+    expect(local).toMatchObject({ endsAt: null, canceledAt: null, cancellationReason: null });
+    expect(h.vatly.subscription(local).state(Date.parse("2027-04-01")).valid).toBe(true);
+  });
   it("ends a canceled subscription without an end time when it was canceled, not at the period end", () => {
     expect(
       subscriptionEndsAt({
@@ -765,10 +788,13 @@ describe("signed webhook processing", () => {
     ).toBe("2026-12-29T00:00:00Z");
   });
   it("acts by id on a subscription that is not stored yet without failing after the API call", async () => {
-    const h = harness([{ body: subscription }]);
+    const h = harness([{ body: subscription }, { body: subscription }]);
     const open = (recordOrId: LocalSubscription | string) => h.vatly.subscription(recordOrId);
     const handle = await open("sub_1").sync();
-    expect(handle.model()).toBeNull();
+    const model: LocalSubscription | null = handle.model();
+    // @ts-expect-error An id handle's model can be null, even after sync().
+    const notNull: LocalSubscription = (await h.vatly.subscription("sub_1").sync()).model();
+    expect([model, notNull]).toEqual([null, null]);
     expect(h.subscriptions.all()).toHaveLength(0);
   });
   it("stores every field of each signed subscription snapshot, not only plan and status", async () => {

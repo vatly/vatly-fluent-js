@@ -46,13 +46,11 @@ export class SubscriptionHandle<M extends LocalSubscription | null = LocalSubscr
    * whose subscription is not stored yet saves nothing; the webhook that follows
    * creates it, and `model()` stays null.
    */
-  private async updateLocal(
-    data: Partial<LocalSubscription>,
-  ): Promise<SubscriptionHandle<LocalSubscription>> {
+  private async updateLocal(data: Partial<LocalSubscription>): Promise<this> {
     const repository = required(this.wiring.subscriptions, "subscriptions");
     if (this.record || (await repository.findByVatlyId(this.id)))
       this.record = (await repository.update(this.id, data)) as M;
-    return this as SubscriptionHandle<LocalSubscription>;
+    return this;
   }
   async swap(
     planId: string,

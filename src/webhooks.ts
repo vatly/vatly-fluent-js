@@ -37,7 +37,9 @@ export class WebhookModeMismatchError extends VatlyInvalidSignatureError {
 /** A missing, empty or blank secret, or a list holding one, counts as not configured. */
 function configuredSecret(secret: Wiring["webhookSecret"]): string | readonly string[] {
   const secrets = typeof secret === "string" ? [secret] : (secret ?? []);
-  return secrets.length > 0 && secrets.every((s) => s.trim() !== "") ? (secret ?? []) : [];
+  return secrets.length > 0 && secrets.every((s) => typeof s === "string" && s.trim() !== "")
+    ? (secret ?? [])
+    : [];
 }
 
 /** Signed snapshots are authoritative; processing does not make follow-up API requests. */
@@ -191,9 +193,10 @@ export class WebhookProcessor {
    * billing event leaves the stored mandate unchanged; `sync()` reconciles removal.
    *
    * Deliveries can arrive late or be retried after newer ones, so only events that
-   * change the cancellation (`authoritative`) may clear it. Any other snapshot
-   * leaves a stored end date, cancellation time and reason alone when it has none,
-   * so an old delivery never gives an ended subscription its access back.
+   * change the cancellation (`authoritative`: cancellations, grace completion and
+   * resume) write the end date, cancellation time and reason, as fluent-php's
+   * update reactions never touch them. An old snapshot can then neither give an
+   * ended subscription its access back nor cancel a resumed one.
    */
   private subscriptionFields(s: Subscription, authoritative: boolean): Partial<LocalSubscription> {
     const { mandate, ...snapshot } = s;
@@ -204,7 +207,7 @@ export class WebhookProcessor {
     };
     if (!authoritative)
       for (const key of ["endsAt", "endedAt", "canceledAt", "cancellationReason"] as const)
-        if (fields[key] === null) delete fields[key];
+        delete fields[key];
     return fields;
   }
 }

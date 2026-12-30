@@ -50,8 +50,10 @@ Every alpha release may include breaking changes; pin exact versions.
 - Every subscription webhook after `subscription.started` writes the whole signed
   snapshot, so `renewedUntil`, `nextRenewalAt`, `trialUntil`, `canceledAt`,
   `endedAt`, `cancellationReason` and the rest of `LocalSubscription` stay
-  current. Only cancellation and resume events clear a stored cancellation, so
-  a late or retried snapshot never gives an ended subscription its access back.
+  current. Only cancellation, grace-completion and resume events write the
+  cancellation fields (`endsAt`, `canceledAt`, `endedAt`, `cancellationReason`),
+  as in fluent-php, so a late or retried snapshot can neither give an ended
+  subscription its access back nor cancel a resumed one.
   A null mandate on a billing event still leaves the stored mandate unchanged.
 
 ### Dependencies

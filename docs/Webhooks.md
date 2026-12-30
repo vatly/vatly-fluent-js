@@ -180,7 +180,8 @@ and your outbox follow the `subscriptions` pattern: query through `q()`.
 | Event | Built-in action when the repository is wired |
 | --- | --- |
 | `subscription.started` | Create or update a local subscription; a new saved row emits `local.subscription_created`. |
-| `subscription.updated`, `subscription.billing_updated`, cancellation events and grace-period completion | Write the whole signed snapshot to an existing row, with [`endsAt`](Subscriptions.md#when-access-ends) derived from it; otherwise skip. |
+| `subscription.updated`, `subscription.billing_updated` | Write the signed snapshot to an existing row, except the cancellation fields; otherwise skip. |
+| Cancellation events and grace-period completion | Write the whole snapshot to an existing row, with [`endsAt`](Subscriptions.md#when-access-ends) derived from it; otherwise skip. |
 | `subscription.resumed` | Write the snapshot to an existing row and clear `endsAt`. |
 | `order.paid`, `order.payment_failed` | Create or update an order using the signed status, with order and line `discounts` stored as empty lists when the delivery omits them; a newly stored paid order emits `local.order_created`. |
 | `order.canceled` | Update status and cancellation reason on an existing order; otherwise skip. |
@@ -188,9 +189,11 @@ and your outbox follow the `subscriptions` pattern: query through `q()`.
 | `order.chargeback_received`, `order.chargeback_reversed` | Upsert a chargeback if `chargebacks` is wired. |
 | Scheduled subscription updates, catalogue, checkout, `webhook.setup` | Dispatch only; no built-in resource write. |
 
-Deliveries can arrive late or be retried after newer ones. Only cancellation and
-resume events clear a stored cancellation; other snapshots never reset `endsAt`,
-`canceledAt`, `endedAt` or `cancellationReason` to null.
+Deliveries can arrive late or be retried after newer ones. Only cancellation,
+grace-completion and resume events write `endsAt`, `canceledAt`, `endedAt` and
+`cancellationReason`; other snapshots leave them as stored. If a resume and a
+cancellation still arrive in the wrong order, call `sync()` to take Vatly's
+current state.
 
 Reactions use the signed snapshot without an API GET. Missing repositories skip
 writes, not dispatch. Null billing-event mandates leave the local mandate unchanged;
