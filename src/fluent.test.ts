@@ -79,6 +79,7 @@ function harness(responses: { status?: number; body?: unknown }[] = []) {
   const orders = repo<import("./index.js").Stored<import("@getvatly/sdk").Order>>();
   const dispatched: DomainEvent[] = [];
   const processed = new Set<string>();
+  const retained: VatlyWebhookEvent[] = [];
   const bindings = new Map<string, string>();
   const wiring: Wiring = {
     api,
@@ -101,15 +102,24 @@ function harness(responses: { status?: number; body?: unknown }[] = []) {
       },
     },
     webhookCalls: {
-      process: async (event, work) => {
+      process: async (event, work, kept) => {
         if (processed.has(event.id)) return false;
         await work();
         processed.add(event.id);
+        retained.push(kept);
         return true;
       },
     },
   };
-  return { vatly: new Vatly(wiring), wiring, subscriptions, orders, dispatched, requests };
+  return {
+    vatly: new Vatly(wiring),
+    wiring,
+    subscriptions,
+    orders,
+    dispatched,
+    requests,
+    retained,
+  };
 }
 const subscription = {
   id: "sub_1",
@@ -508,6 +518,45 @@ describe("signed webhook processing", () => {
     expect(stored?.discounts).toEqual([]);
     expect(stored?.lines.map((l) => l.discounts)).toEqual([[], [], []]);
     expect(h.dispatched.map((e) => e.eventName)).toEqual(["local.order_created", "order.paid"]);
+  });
+
+  it("hands the webhook-call log a copy without personal data, and reactions the real data", async () => {
+    const h = harness();
+    const customerDetails = {
+      name: "Ada Lovelace",
+      email: "ada@example.com",
+      companyName: null,
+      address: { line1: "Main St 1", city: "Amsterdam", country: "NL" },
+      taxIds: ["NL123456789B01"],
+    };
+    const order = {
+      id: "order_3",
+      customerId: "customer_1",
+      status: "paid",
+      customerDetails,
+      mandate: { method: "card", maskedIdentifier: "4242", expiresAt: null },
+      total: { value: "12.10", currency: "EUR" },
+      lines: [],
+    };
+    const raw = envelope("order.paid", order);
+    await h.vatly.webhookProcessor().handle(raw, signature(raw));
+    const [retained] = h.retained;
+    expect(retained?.id).toBe(JSON.parse(raw).id);
+    expect(retained?.object).toMatchObject({
+      id: "order_3",
+      customerId: "customer_1",
+      total: { value: "12.10", currency: "EUR" },
+      customerDetails: {
+        name: "[redacted]",
+        email: "[redacted]",
+        companyName: null,
+        address: { line1: "[redacted]", city: "[redacted]", country: "[redacted]" },
+        taxIds: ["[redacted]"],
+      },
+      mandate: { method: "[redacted]", maskedIdentifier: "[redacted]", expiresAt: null },
+    });
+    expect(h.orders.all()[0]).toMatchObject({ customerDetails, mandate: order.mandate });
+    expect(h.dispatched.at(-1)?.object).toMatchObject({ customerDetails });
   });
 
   it("stores signed order and line discounts as delivered, unknown types included", async () => {

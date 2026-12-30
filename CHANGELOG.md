@@ -5,6 +5,16 @@ Every alpha release may include breaking changes; pin exact versions.
 
 ## [Unreleased]
 
+### Added
+
+- `WebhookCalls.process(event, work, retained)` receives a third argument: the
+  verified envelope with personal data redacted, for the webhook-call log. Every
+  string in the object's `customerDetails`, `billingAddress`, `shippingAddress`
+  and `mandate` becomes `"[redacted]"`, as fluent-php's `WebhookCallRedactor`
+  does. Retain `retained` instead of `event`. Existing two-argument
+  implementations keep compiling. `redactWebhookEvent()`, `REDACTED` and
+  `PERSONAL_FIELDS` are exported.
+
 ### Fixed
 
 - A subscription in its grace period no longer looks ended at the moment of

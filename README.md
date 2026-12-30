@@ -146,7 +146,8 @@ and recognized SDK deliveries have `known: true`; future signed event names have
 `known: false` and `object: unknown`. Check `event.known` before switching on the
 name. Unsupported deliveries skip built-in billing mutations but still go through
 transactional deduplication, custom reactions, and dispatch. Your `webhookCalls`
-driver must retain the verified envelope for audit/triage, and the dispatcher must
+driver must retain the redacted copy of the verified envelope it receives as the
+third argument for audit/triage, and the dispatcher must
 use durable storage/outbox writes before acknowledgement. A failed retention or
 reaction remains retryable; unknown events are not silently discarded. All 32
 delivery names remain available. Resource schemas are compile-time types, not

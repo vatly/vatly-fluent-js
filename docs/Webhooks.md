@@ -39,14 +39,23 @@ the key is live, is refused before anything is stored. `handle()` then throws a
 
 ## Idempotency and one transaction
 
-Implement `WebhookCalls.process(event, work)` in one transaction shared by all
+Implement `WebhookCalls.process(event, work, retained)` in one transaction shared by all
 [storage drivers](CoreConcepts.md#webhook-storage):
 
 1. Lock or claim the signed `event.id`. If already committed, return false.
-2. Retain the verified envelope, including unknown events.
+2. Retain `retained`, including unknown events. It is the verified envelope with
+   every string in the object's `customerDetails`, `billingAddress`,
+   `shippingAddress` and `mandate` replaced by `"[redacted]"`, so the log holds no
+   names, emails, addresses, tax IDs or payment details. Never store `event`
+   itself; reactions and dispatch already receive the unredacted data.
 3. Await `work()` to run reactions and dispatch.
 4. Mark the ID processed and commit resource changes, bindings, audit, and outbox
    together. Return true. Roll back everything on failure.
+
+Delete retained calls after your retention period, for example with a daily job
+that removes rows older than 30 days; keep the processed `event.id`s at least as
+long as Vatly can redeliver. `redactWebhookEvent(event)` builds the same copy if
+you log events elsewhere.
 
 Never commit the deduplication row before the work; a failure would lose the retry.
 Use signed `event.id`, not the unsigned `Vatly-Event-Id` header. Scope keys and rows

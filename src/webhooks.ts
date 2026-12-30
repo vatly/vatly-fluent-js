@@ -14,6 +14,7 @@ import {
   type Repository,
   type Stored,
   type Wiring,
+  redactWebhookEvent,
   required,
   subscriptionEndsAt,
 } from "./contracts.js";
@@ -48,12 +49,16 @@ export class WebhookProcessor {
     );
     if (event.testmode !== (this.wiring.api.mode === "test"))
       throw new WebhookModeMismatchError(event.testmode);
-    return required(this.wiring.webhookCalls, "webhookCalls").process(event, async () => {
-      if (event.known) await this.react(event);
-      for (const reaction of this.wiring.additionalWebhookReactions ?? [])
-        if (reaction.supports(event)) await reaction.handle(event);
-      await this.wiring.events?.dispatch(event);
-    });
+    return required(this.wiring.webhookCalls, "webhookCalls").process(
+      event,
+      async () => {
+        if (event.known) await this.react(event);
+        for (const reaction of this.wiring.additionalWebhookReactions ?? [])
+          if (reaction.supports(event)) await reaction.handle(event);
+        await this.wiring.events?.dispatch(event);
+      },
+      redactWebhookEvent(event),
+    );
   }
   async handleRequest(request: Request, options?: VerifyOptions) {
     return this.handle(await request.text(), request.headers.get("Vatly-Signature"), options);

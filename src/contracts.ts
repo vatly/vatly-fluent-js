@@ -52,12 +52,17 @@ export interface WebhookReaction {
 }
 export interface WebhookCalls {
   /**
-   * Retain the verified envelope (including unsupported events) for audit/triage.
+   * Retain `retained`, the verified envelope with personal data redacted
+   * (including unsupported events), for audit/triage; never store `event` itself.
    * Run work and mark signed event.id processed atomically, in the same transaction
    * as the wired repositories. Return false for an already committed id. Roll back
    * on failure so delivery retries can finish. Use an outbox for external effects.
    */
-  process(event: VatlyWebhookEvent, work: () => Promise<void>): Promise<boolean>;
+  process(
+    event: VatlyWebhookEvent,
+    work: () => Promise<void>,
+    retained: VatlyWebhookEvent,
+  ): Promise<boolean>;
 }
 export interface Wiring {
   api: VatlyClient;
@@ -118,6 +123,39 @@ export function subscriptionEndsAt(
     subscription.status === "canceled";
   if (!canceled) return null;
   return subscription.renewedUntil ?? subscription.nextRenewalAt ?? subscription.canceledAt;
+}
+
+/** What {@link redactWebhookEvent} puts in place of each personal string. */
+export const REDACTED = "[redacted]";
+/** Top-level fields of Vatly's event objects that hold personal data. */
+export const PERSONAL_FIELDS = [
+  "customerDetails",
+  "billingAddress",
+  "shippingAddress",
+  "mandate",
+] as const;
+
+function redactValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactValue);
+  if (value !== null && typeof value === "object")
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactValue(v)]));
+  return typeof value === "string" ? REDACTED : value;
+}
+
+/**
+ * A copy of the event for the webhook-call log, like fluent-php's
+ * `WebhookCallRedactor`: every string inside the object's customer details,
+ * addresses and mandate becomes `"[redacted]"`, so the customer's name, email,
+ * address, tax ID and payment details are not retained. Keys, nesting and the
+ * rest of the event stay as they are. The input is not modified.
+ */
+export function redactWebhookEvent<E extends VatlyWebhookEvent>(event: E): E {
+  const object = event.object;
+  if (object === null || typeof object !== "object" || Array.isArray(object)) return event;
+  const redacted: Record<string, unknown> = { ...object };
+  for (const field of PERSONAL_FIELDS)
+    if (field in redacted) redacted[field] = redactValue(redacted[field]);
+  return { ...event, object: redacted };
 }
 
 /** PHP's endsAt-based predicates; not a substitute for Vatly's status field. */
