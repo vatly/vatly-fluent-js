@@ -5,8 +5,9 @@ authorize the record from your [repository](CoreConcepts.md); wire that reposito
 into `Vatly` so swap, resume, and sync can save changes.
 
 When you only have the id, call `vatly.subscription(id)`. Every API call works the
-same; `model()` returns null until swap, resume or sync saves the subscription,
-and `state()` throws `IncompleteInformationError` until then. Authorize the id
+same. Swap, resume and sync save the API's answer when the subscription is stored
+and then `model()` returns it; until then, or while it is not stored, `model()`
+returns null and `state()` throws `IncompleteInformationError`. Authorize the id
 before acting on it.
 
 ## Change plan or quantity
@@ -82,7 +83,13 @@ still paid for (`status: "on_grace_period"`), `endsAt` is the end of the paid
 period: `renewedUntil`, else `nextRenewalAt`. It is null while the subscription is
 not canceled. `canceledAt` is when the cancellation was requested, never the
 access deadline. `subscriptionEndsAt(subscription)` applies the same rule to any
-subscription resource.
+subscription resource. A canceled subscription without `endedAt` ends at
+`canceledAt`.
+
+`renewedUntil` only moves when a renewal is paid. If a renewal payment is still
+pending when the customer cancels, `endsAt` can be earlier than the end Vatly
+uses; the next subscription webhook or `sync()` corrects it. Check Vatly's
+`status` (`on_grace_period`) when that difference matters.
 
 ## Update billing details
 

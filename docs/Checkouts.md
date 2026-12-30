@@ -76,7 +76,7 @@ import type { Vatly } from '@getvatly/fluent';
 
 export function prefilledCheckout(vatly: Vatly, productId: string) {
   return vatly
-    .checkoutBuilder({ email: 'ada@example.com' })
+    .checkoutBuilder()
     .withItems([{ id: productId }])
     .withBillingAddress({
       fullName: 'Ada Lovelace',

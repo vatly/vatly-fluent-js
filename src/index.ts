@@ -42,6 +42,9 @@ export class Vatly {
   /** Pass the stored record, or only its id when you need no local state. */
   subscription(record: LocalSubscription): SubscriptionHandle<LocalSubscription>;
   subscription(id: string): SubscriptionHandle<LocalSubscription | null>;
+  subscription(
+    recordOrId: LocalSubscription | string,
+  ): SubscriptionHandle<LocalSubscription | null>;
   subscription(recordOrId: LocalSubscription | string) {
     return new SubscriptionHandle<LocalSubscription | null>(this.wiring, recordOrId);
   }

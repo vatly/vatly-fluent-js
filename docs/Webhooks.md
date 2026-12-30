@@ -54,8 +54,11 @@ Implement `WebhookCalls.process(event, work, retained)` in one transaction share
 1. Lock or claim the signed `event.id`. If already committed, return false.
 2. Retain `retained`, including unknown events. It is the verified envelope with
    every string in the object's `customerDetails`, `billingAddress`,
-   `shippingAddress` and `mandate` replaced by `"[redacted]"`, so the log holds no
-   names, emails, addresses, tax IDs or payment details. Never store `event`
+   `shippingAddress` and `mandate` replaced by `"[redacted]"`, as fluent-php does,
+   so those names, emails, addresses, tax IDs and payment details stay out of the
+   log. It still holds your own `metadata` and signed links such as
+   `links.customerInvoice`, which opens the invoice for 72 hours; keep personal
+   data out of metadata and restrict access to the log. Never store `event`
    itself; reactions and dispatch already receive the unredacted data.
 3. Await `work()` to run reactions and dispatch.
 4. Mark the ID processed and commit resource changes, bindings, audit, and outbox
@@ -109,6 +112,7 @@ export function db(pool: Pool) {
   const webhookCalls: WebhookCalls = {
     async process(event, work, retained) {
       const client = await pool.connect();
+      let failed = false;
       try {
         await client.query('begin');
         // Claim the signed id; a committed row means the event is already done.
@@ -131,10 +135,11 @@ export function db(pool: Pool) {
         await client.query('commit');
         return true;
       } catch (error) {
-        await client.query('rollback');
+        failed = true;
+        await client.query('rollback').catch(() => {});
         throw error; // Answer 500 so Vatly retries.
       } finally {
-        client.release();
+        client.release(failed); // Discard a connection that failed; it may be broken.
       }
     },
   };
@@ -182,6 +187,10 @@ and your outbox follow the `subscriptions` pattern: query through `q()`.
 | `refund.completed`, `refund.failed`, `refund.canceled` | Upsert a refund if `refunds` is wired, with `metadata` stored as null when the delivery omits it. |
 | `order.chargeback_received`, `order.chargeback_reversed` | Upsert a chargeback if `chargebacks` is wired. |
 | Scheduled subscription updates, catalogue, checkout, `webhook.setup` | Dispatch only; no built-in resource write. |
+
+Deliveries can arrive late or be retried after newer ones. Only cancellation and
+resume events clear a stored cancellation; other snapshots never reset `endsAt`,
+`canceledAt`, `endedAt` or `cancellationReason` to null.
 
 Reactions use the signed snapshot without an API GET. Missing repositories skip
 writes, not dispatch. Null billing-event mandates leave the local mandate unchanged;

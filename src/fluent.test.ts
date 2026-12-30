@@ -19,6 +19,7 @@ import {
   Vatly,
   WebhookModeMismatchError,
   type Wiring,
+  subscriptionEndsAt,
   subscriptionState,
 } from "./index.js";
 
@@ -715,6 +716,61 @@ describe("signed webhook processing", () => {
     const synced = await h.vatly.subscription(local).sync();
     expect(synced.model().endsAt).toBe("2027-01-28T00:00:00Z");
   });
+  it("never lets an old or retried snapshot give an ended subscription its access back", async () => {
+    const h = harness();
+    const send = async (name: string, object: object) => {
+      const raw = envelope(name, object);
+      await h.vatly.webhookProcessor().handle(raw, signature(raw));
+    };
+    await send("subscription.started", subscription);
+    await send("subscription.canceled_with_grace_period", {
+      ...subscription,
+      status: "on_grace_period",
+      canceledAt: "2026-12-29T00:00:00Z",
+      cancellationReason: "requested_by_customer",
+      nextRenewalAt: "2027-02-28T00:00:00Z",
+    });
+    // Retried deliveries signed before the cancellation.
+    await send("subscription.updated", { ...subscription, quantity: 4 });
+    await send("subscription.started", subscription);
+    expect(h.subscriptions.all()[0]).toMatchObject({
+      quantity: 3,
+      endsAt: "2027-02-28T00:00:00Z",
+      canceledAt: "2026-12-29T00:00:00Z",
+      cancellationReason: "requested_by_customer",
+    });
+    await send("subscription.cancellation_grace_period_completed", {
+      ...subscription,
+      status: "canceled",
+      canceledAt: "2026-12-29T00:00:00Z",
+      endedAt: "2027-02-28T00:00:00Z",
+    });
+    await send("subscription.updated", subscription);
+    const local = h.subscriptions.all()[0]!;
+    expect(local.endsAt).toBe("2027-02-28T00:00:00Z");
+    expect(h.vatly.subscription(local).state(Date.parse("2027-06-01")).valid).toBe(false);
+    // Only a resume clears the cancellation.
+    await send("subscription.resumed", subscription);
+    expect(h.subscriptions.all()[0]).toMatchObject({ endsAt: null, canceledAt: null });
+  });
+  it("ends a canceled subscription without an end time when it was canceled, not at the period end", () => {
+    expect(
+      subscriptionEndsAt({
+        status: "canceled",
+        endedAt: null,
+        canceledAt: "2026-12-29T00:00:00Z",
+        renewedUntil: "2027-02-01T00:00:00Z",
+        nextRenewalAt: "2027-02-01T00:00:00Z",
+      }),
+    ).toBe("2026-12-29T00:00:00Z");
+  });
+  it("acts by id on a subscription that is not stored yet without failing after the API call", async () => {
+    const h = harness([{ body: subscription }]);
+    const open = (recordOrId: LocalSubscription | string) => h.vatly.subscription(recordOrId);
+    const handle = await open("sub_1").sync();
+    expect(handle.model()).toBeNull();
+    expect(h.subscriptions.all()).toHaveLength(0);
+  });
   it("stores every field of each signed subscription snapshot, not only plan and status", async () => {
     const h = harness();
     const send = async (name: string, object: object) => {
@@ -743,7 +799,7 @@ describe("signed webhook processing", () => {
     });
   });
   it("refuses every delivery without storing anything while the webhook secret is missing or blank", async () => {
-    for (const webhookSecret of [undefined, "", []] as const) {
+    for (const webhookSecret of [undefined, "", "   ", [], ["ok", " "]] as const) {
       const h = harness();
       h.wiring.webhookSecret = webhookSecret;
       const raw = envelope("subscription.started", subscription);
