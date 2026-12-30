@@ -48,9 +48,8 @@ Every alpha release may include breaking changes; pin exact versions.
   vatly-api-php. A canceled subscription without `endedAt` ends at
   `canceledAt`. `state()` now reports `onGracePeriod` until the paid period ends.
 - Every subscription webhook after `subscription.started` writes the whole signed
-  snapshot, so `renewedUntil`, `nextRenewalAt`, `trialUntil`, `canceledAt`,
-  `endedAt`, `cancellationReason` and the rest of `LocalSubscription` stay
-  current. Only cancellation, grace-completion and resume events write the
+  snapshot, so `renewedUntil`, `nextRenewalAt`, `trialUntil`, `status` and the
+  rest of `LocalSubscription` stay current. Only cancellation, grace-completion and resume events write the
   cancellation fields (`endsAt`, `canceledAt`, `endedAt`, `cancellationReason`),
   as in fluent-php, so a late or retried snapshot can neither give an ended
   subscription its access back nor cancel a resumed one.

@@ -88,7 +88,8 @@ subscription resource. A canceled subscription without `endedAt` ends at
 
 `renewedUntil` only moves when a renewal is paid. If a renewal payment is still
 pending when the customer cancels, `endsAt` can be earlier than the end Vatly
-uses; the next subscription webhook or `sync()` corrects it. Check Vatly's
+uses; `sync()` corrects it, so call it when a `subscription.updated` arrives for
+a subscription in `on_grace_period`. Check Vatly's
 `status` (`on_grace_period`) when that difference matters.
 
 ## Update billing details
