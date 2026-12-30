@@ -61,9 +61,8 @@ snapshots with the API.
 | Event | Built-in action when the repository is wired |
 | --- | --- |
 | `subscription.started` | Create or update a local subscription; a new saved row emits `local.subscription_created`. |
-| `subscription.updated`, `subscription.billing_updated` | Update plan, name, quantity, status, and non-null mandate on an existing row; otherwise skip. |
-| `subscription.resumed` | Update an existing row and clear `endsAt`. |
-| Cancellation events and grace-period completion | Update an existing row's `endsAt` and cancellation reason. |
+| `subscription.updated`, `subscription.billing_updated`, cancellation events and grace-period completion | Write the whole signed snapshot to an existing row, with [`endsAt`](Subscriptions.md#when-access-ends) derived from it; otherwise skip. |
+| `subscription.resumed` | Write the snapshot to an existing row and clear `endsAt`. |
 | `order.paid`, `order.payment_failed` | Create or update an order using the signed status, with order and line `discounts` stored as empty lists when the delivery omits them; a newly stored paid order emits `local.order_created`. |
 | `order.canceled` | Update status and cancellation reason on an existing order; otherwise skip. |
 | `refund.completed`, `refund.failed`, `refund.canceled` | Upsert a refund if `refunds` is wired, with `metadata` stored as null when the delivery omits it. |
@@ -73,9 +72,6 @@ snapshots with the API.
 Reactions use the signed snapshot without an API GET. Missing repositories skip
 writes, not dispatch. Null billing-event mandates leave the local mandate unchanged;
 subscription `sync()` reconciles removal.
-
-Before using subscription state to grant or revoke access, read the
-[grace-period limitation in this alpha](Subscriptions.md#grace-period-limitation-in-this-alpha).
 
 ## Application events and extensions
 

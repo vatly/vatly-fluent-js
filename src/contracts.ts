@@ -98,6 +98,28 @@ export function assertMetadata(metadata: unknown): void {
   }
 }
 
+/**
+ * When a subscription's access ends: `endedAt` once it has ended; while it is
+ * canceled but still paid for (a grace period), the end of the paid period
+ * (`renewedUntil`, else `nextRenewalAt`); null while it is not canceled.
+ * `canceledAt` is when the cancellation was requested, so it is only the last
+ * resort when the API sends no period end.
+ */
+export function subscriptionEndsAt(
+  subscription: Pick<
+    Subscription,
+    "status" | "endedAt" | "canceledAt" | "renewedUntil" | "nextRenewalAt"
+  >,
+): string | null {
+  if (subscription.endedAt) return subscription.endedAt;
+  const canceled =
+    subscription.canceledAt !== null ||
+    subscription.status === "on_grace_period" ||
+    subscription.status === "canceled";
+  if (!canceled) return null;
+  return subscription.renewedUntil ?? subscription.nextRenewalAt ?? subscription.canceledAt;
+}
+
 /** PHP's endsAt-based predicates; not a substitute for Vatly's status field. */
 export function subscriptionState(endsAt: string | null, now = Date.now()) {
   const cancelled = endsAt !== null;

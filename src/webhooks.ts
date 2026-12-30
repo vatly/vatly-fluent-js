@@ -15,6 +15,7 @@ import {
   type Stored,
   type Wiring,
   required,
+  subscriptionEndsAt,
 } from "./contracts.js";
 
 /**
@@ -92,7 +93,7 @@ export class WebhookProcessor {
         } else {
           const record = await this.wiring.subscriptions.store({
             ...s,
-            endsAt: s.endedAt ?? s.canceledAt,
+            endsAt: subscriptionEndsAt(s),
             hostCustomerId: await this.owner(s.customerId),
           });
           if (record)
@@ -114,17 +115,9 @@ export class WebhookProcessor {
         const repository = this.wiring.subscriptions;
         const s = event.object;
         if (!repository || !(await repository.findByVatlyId(s.id))) break;
-        let fields: Partial<LocalSubscription> = this.subscriptionFields(s);
-        if (event.eventName === "subscription.resumed") fields = { ...fields, endsAt: null };
-        if (
-          event.eventName.startsWith("subscription.canceled") ||
-          event.eventName === "subscription.cancellation_grace_period_completed"
-        )
-          fields = {
-            ...fields,
-            endsAt: s.endedAt ?? s.canceledAt,
-            cancellationReason: s.cancellationReason,
-          };
+        const fields = this.subscriptionFields(s);
+        // A resumed subscription is no longer canceled, whatever the snapshot's dates say.
+        if (event.eventName === "subscription.resumed") fields.endsAt = null;
         await repository.update(s.id, fields);
         break;
       }
@@ -173,13 +166,12 @@ export class WebhookProcessor {
       // Scheduled changes, catalog, checkout and setup events are dispatch-only.
     }
   }
+  /**
+   * The whole signed snapshot, with `endsAt` derived from it. A null mandate on a
+   * billing event leaves the stored mandate unchanged; `sync()` reconciles removal.
+   */
   private subscriptionFields(s: Subscription): Partial<LocalSubscription> {
-    return {
-      subscriptionPlanId: s.subscriptionPlanId,
-      name: s.name,
-      quantity: s.quantity,
-      status: s.status,
-      ...(s.mandate ? { mandate: s.mandate } : {}),
-    };
+    const { mandate, ...snapshot } = s;
+    return { ...snapshot, ...(mandate ? { mandate } : {}), endsAt: subscriptionEndsAt(s) };
   }
 }

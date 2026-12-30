@@ -5,7 +5,13 @@ import {
   type UpdateSubscriptionRequest,
   toMinorUnits,
 } from "@getvatly/sdk";
-import { type LocalSubscription, type Wiring, required, subscriptionState } from "./contracts.js";
+import {
+  type LocalSubscription,
+  type Wiring,
+  required,
+  subscriptionEndsAt,
+  subscriptionState,
+} from "./contracts.js";
 
 export class SubscriptionHandle {
   constructor(
@@ -63,7 +69,7 @@ export class SubscriptionHandle {
   }
   async sync() {
     const response = await this.wiring.api.subscriptions.get(this.record.id);
-    return this.updateLocal({ ...response, endsAt: response.endedAt ?? response.canceledAt });
+    return this.updateLocal({ ...response, endsAt: subscriptionEndsAt(response) });
   }
   async scheduledUpdate() {
     return (await this.wiring.api.subscriptions.get(this.record.id)).scheduledUpdate;

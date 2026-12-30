@@ -5,6 +5,19 @@ Every alpha release may include breaking changes; pin exact versions.
 
 ## [Unreleased]
 
+### Fixed
+
+- A subscription in its grace period no longer looks ended at the moment of
+  cancellation. Webhook reactions and `sync()` set `endsAt` to `endedAt`, else,
+  once canceled, `renewedUntil`, else `nextRenewalAt`; `canceledAt` is only the
+  last resort. `state()` now reports `onGracePeriod` until the paid period ends.
+  The rule is exported as `subscriptionEndsAt()`.
+- Every subscription webhook after `subscription.started` writes the whole signed
+  snapshot, so `renewedUntil`, `nextRenewalAt`, `trialUntil`, `canceledAt`,
+  `endedAt`, `cancellationReason` and the rest of `LocalSubscription` stay
+  current. A null mandate on a billing event still leaves the stored mandate
+  unchanged.
+
 ## 0.1.0-alpha.6
 
 ### Added

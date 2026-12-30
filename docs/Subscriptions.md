@@ -61,7 +61,8 @@ export async function resume(vatly: Vatly, local: LocalSubscription) {
 }
 ```
 
-`cancel()` uses the API's default timing; `{ immediately: true }` cancels now.
+`cancel()` ends the subscription at the end of the current billing period, so the
+customer keeps access until then; `{ immediately: true }` ends it now.
 Cancellation waits for [webhooks](Webhooks.md) to set local `endsAt`. Resume clears
 it after the API succeeds. `cancellationReason()` fetches the remote reason.
 
@@ -69,14 +70,14 @@ it after the API succeeds. `cancellationReason()` fetches the remote reason.
 `state()` derives `active`, `valid`, `recurring`, `cancelled`, `onGracePeriod`, and
 `ended` from `endsAt`. Check Vatly's `status` separately for states such as paused.
 
-### Grace-period limitation in this alpha
+### When access ends
 
-This alpha's `sync()` and cancellation reactions set `endsAt` to
-`endedAt ?? canceledAt`. During a grace period, `endedAt` can be null and
-`canceledAt` is the cancellation request time, not the access deadline. The local
-flags can therefore report an ended subscription while access is still owed.
-Keep entitlement decisions separate from `state()` until this is corrected;
-confirm the grace deadline before changing access. Do not use `canceledAt` as an expiry.
+`endsAt` is `endedAt` once the subscription has ended. While it is canceled but
+still paid for (`status: "on_grace_period"`), `endsAt` is the end of the paid
+period: `renewedUntil`, else `nextRenewalAt`. It is null while the subscription is
+not canceled. `canceledAt` is when the cancellation was requested, never the
+access deadline. `subscriptionEndsAt(subscription)` applies the same rule to any
+subscription resource.
 
 ## Update billing details
 

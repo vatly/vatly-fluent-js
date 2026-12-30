@@ -101,9 +101,8 @@ waits for webhooks to update the local end date. `state()` derives PHP's
 active/valid/recurring/cancelled/grace/ended flags from `endsAt`; read Vatly's
 `status` separately (e.g. paused is not represented by those legacy predicates).
 
-In this alpha, cancellation reactions and `sync()` can mistake the
-cancellation request time for the grace deadline. Do not use `state()` alone to
-revoke access; see the [grace-period limitation](docs/Subscriptions.md#grace-period-limitation-in-this-alpha).
+During a grace period `endsAt` is the end of the paid period, so `state()` keeps
+reporting a valid subscription until then; see [when access ends](docs/Subscriptions.md#when-access-ends).
 
 `vatly.order(id)` memoizes the API order and exposes invoice URL, lines, reversal
 predicates, and local refund/chargeback lists. Money remains decimal-string

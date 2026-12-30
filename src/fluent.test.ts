@@ -580,6 +580,69 @@ describe("signed webhook processing", () => {
     await h.vatly.subscription(h.subscriptions.all()[0]!).sync();
     expect(h.subscriptions.all()[0]!.mandate).toBeNull();
   });
+  it("keeps a grace-period subscription valid until the paid period ends, not the cancellation time", async () => {
+    const h = harness([
+      {
+        body: {
+          ...subscription,
+          status: "on_grace_period",
+          canceledAt: "2026-12-29T15:46:50Z",
+          renewedUntil: "2027-01-28T00:00:00Z",
+          nextRenewalAt: null,
+        },
+      },
+    ]);
+    const send = async (name: string, object: object) => {
+      const raw = envelope(name, object);
+      await h.vatly.webhookProcessor().handle(raw, signature(raw));
+    };
+    await send("subscription.started", { ...subscription, nextRenewalAt: "2027-02-28T00:00:00Z" });
+    // The shape Vatly sends during a grace period: no endedAt and no renewedUntil.
+    await send("subscription.canceled_with_grace_period", {
+      ...subscription,
+      status: "on_grace_period",
+      canceledAt: "2026-12-29T15:46:50Z",
+      cancellationReason: "requested_by_customer",
+      endedAt: null,
+      renewedUntil: null,
+      nextRenewalAt: "2027-02-28T00:00:00Z",
+    });
+    const local = h.subscriptions.all()[0]!;
+    expect(local.endsAt).toBe("2027-02-28T00:00:00Z");
+    expect(local.cancellationReason).toBe("requested_by_customer");
+    const state = h.vatly.subscription(local).state(Date.parse("2027-01-15T00:00:00Z"));
+    expect(state).toMatchObject({ onGracePeriod: true, valid: true, ended: false });
+    // sync() prefers renewedUntil, the end of the period already paid for.
+    const synced = await h.vatly.subscription(local).sync();
+    expect(synced.model().endsAt).toBe("2027-01-28T00:00:00Z");
+  });
+  it("stores every field of each signed subscription snapshot, not only plan and status", async () => {
+    const h = harness();
+    const send = async (name: string, object: object) => {
+      const raw = envelope(name, object);
+      await h.vatly.webhookProcessor().handle(raw, signature(raw));
+    };
+    await send("subscription.started", {
+      ...subscription,
+      status: "trial",
+      trialUntil: "2027-01-10T00:00:00Z",
+      nextRenewalAt: "2027-01-10T00:00:00Z",
+    });
+    await send("subscription.updated", {
+      ...subscription,
+      trialUntil: null,
+      renewedUntil: "2027-02-10T00:00:00Z",
+      nextRenewalAt: "2027-02-10T00:00:00Z",
+    });
+    expect(h.subscriptions.all()[0]).toMatchObject({
+      status: "active",
+      trialUntil: null,
+      renewedUntil: "2027-02-10T00:00:00Z",
+      nextRenewalAt: "2027-02-10T00:00:00Z",
+      endsAt: null,
+      hostCustomerId: null,
+    });
+  });
   it("retries failed reactions instead of marking the delivery complete", async () => {
     const h = harness();
     let fail = true;
