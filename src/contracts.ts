@@ -194,16 +194,19 @@ function redactValue(value: unknown): unknown {
 /**
  * A copy of the event for the webhook-call log, like fluent-php's
  * `WebhookCallRedactor`: every string inside the object's customer details,
- * addresses and mandate becomes `"[redacted]"`, so the customer's name, email,
- * address, tax ID and payment details are not retained. Keys, nesting and the
- * rest of the event stay as they are. The input is not modified.
+ * addresses and mandate becomes `"[redacted]"`, and so do a customer object's
+ * own `email` and `name` (as on `customer.newsletter_consent_given`), so the
+ * customer's name, email, address, tax ID and payment details are not retained.
+ * A top-level `name` on any other resource, such as a plan, is kept. Keys,
+ * nesting and the rest of the event stay as they are. The input is not modified.
  */
 export function redactWebhookEvent<E extends VatlyWebhookEvent>(event: E): E {
   const object = event.object;
   if (object === null || typeof object !== "object" || Array.isArray(object)) return event;
   const redacted: Record<string, unknown> = { ...object };
-  for (const field of PERSONAL_FIELDS)
-    if (field in redacted) redacted[field] = redactValue(redacted[field]);
+  const fields =
+    redacted.resource === "customer" ? [...PERSONAL_FIELDS, "email", "name"] : PERSONAL_FIELDS;
+  for (const field of fields) if (field in redacted) redacted[field] = redactValue(redacted[field]);
   return { ...event, object: redacted };
 }
 
