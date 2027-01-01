@@ -5,24 +5,51 @@ import {
   type UpdateSubscriptionRequest,
   toMinorUnits,
 } from "@getvatly/sdk";
-import { type LocalSubscription, type Wiring, required, subscriptionState } from "./contracts.js";
+import {
+  IncompleteInformationError,
+  type LocalSubscription,
+  type Wiring,
+  required,
+  subscriptionEndsAt,
+  subscriptionState,
+} from "./contracts.js";
 
-export class SubscriptionHandle {
+/**
+ * A subscription to act on. Built from a stored record, `model()` returns it; built
+ * from an id, `model()` returns null until a method here saves the subscription
+ * locally. Every API call needs only the id.
+ */
+export class SubscriptionHandle<M extends LocalSubscription | null = LocalSubscription> {
+  readonly id: string;
+  private record: M;
   constructor(
     private readonly wiring: Wiring,
-    private record: LocalSubscription,
-  ) {}
-  model() {
+    recordOrId: M | string,
+  ) {
+    this.id = typeof recordOrId === "string" ? recordOrId : (recordOrId as LocalSubscription).id;
+    this.record = (typeof recordOrId === "string" ? null : recordOrId) as M;
+  }
+  model(): M {
     return this.record;
   }
+  /** Throws `IncompleteInformationError` on a handle built from an id that has no local record yet. */
   state(now = Date.now()) {
+    if (!this.record)
+      throw new IncompleteInformationError(
+        "This subscription has no local record yet; build the handle from the stored record or call sync() first.",
+        ["endsAt"],
+      );
     return subscriptionState(this.record.endsAt, now);
   }
+  /**
+   * Saves the API's answer to the stored subscription. A handle built from an id
+   * whose subscription is not stored yet saves nothing; the webhook that follows
+   * creates it, and `model()` stays null.
+   */
   private async updateLocal(data: Partial<LocalSubscription>): Promise<this> {
-    this.record = await required(this.wiring.subscriptions, "subscriptions").update(
-      this.record.id,
-      data,
-    );
+    const repository = required(this.wiring.subscriptions, "subscriptions");
+    if (this.record || (await repository.findByVatlyId(this.id)))
+      this.record = (await repository.update(this.id, data)) as M;
     return this;
   }
   async swap(
@@ -31,7 +58,7 @@ export class SubscriptionHandle {
     opts?: RequestOptions,
   ) {
     const response = await this.wiring.api.subscriptions.update(
-      this.record.id,
+      this.id,
       { ...body, subscriptionPlanId: planId },
       opts,
     );
@@ -55,24 +82,24 @@ export class SubscriptionHandle {
     return this.swap(planId, { ...body, applyImmediately: true, prorationCharge: false }, opts);
   }
   async resume(opts?: RequestOptions) {
-    const response = await this.wiring.api.subscriptions.resume(this.record.id, opts);
+    const response = await this.wiring.api.subscriptions.resume(this.id, opts);
     return this.updateLocal({ ...response, endsAt: null });
   }
   cancel(opts?: RequestOptions & { immediately?: boolean }) {
-    return this.wiring.api.subscriptions.cancel(this.record.id, opts);
+    return this.wiring.api.subscriptions.cancel(this.id, opts);
   }
   async sync() {
-    const response = await this.wiring.api.subscriptions.get(this.record.id);
-    return this.updateLocal({ ...response, endsAt: response.endedAt ?? response.canceledAt });
+    const response = await this.wiring.api.subscriptions.get(this.id);
+    return this.updateLocal({ ...response, endsAt: subscriptionEndsAt(response) });
   }
   async scheduledUpdate() {
-    return (await this.wiring.api.subscriptions.get(this.record.id)).scheduledUpdate;
+    return (await this.wiring.api.subscriptions.get(this.id)).scheduledUpdate;
   }
   async hasScheduledUpdate() {
     return (await this.scheduledUpdate()) !== null;
   }
   async cancellationReason() {
-    return (await this.wiring.api.subscriptions.get(this.record.id)).cancellationReason;
+    return (await this.wiring.api.subscriptions.get(this.id)).cancellationReason;
   }
   async updateBilling(body: Partial<UpdateSubscriptionBillingRequest> = {}, opts?: RequestOptions) {
     const payload = {
@@ -80,11 +107,16 @@ export class SubscriptionHandle {
       redirectUrlCanceled: this.wiring.redirectUrlCanceled ?? "",
       ...body,
     };
-    if (!payload.redirectUrlSuccess || !payload.redirectUrlCanceled)
-      throw new Error("Success and cancellation billing redirect URLs are required.");
-    return (
-      await this.wiring.api.subscriptions.createBillingUpdateLink(this.record.id, payload, opts)
-    ).href;
+    const missing = (["redirectUrlSuccess", "redirectUrlCanceled"] as const).filter(
+      (field) => !payload[field],
+    );
+    if (missing.length)
+      throw new IncompleteInformationError(
+        "Success and cancellation billing redirect URLs are required.",
+        missing,
+      );
+    return (await this.wiring.api.subscriptions.createBillingUpdateLink(this.id, payload, opts))
+      .href;
   }
 }
 

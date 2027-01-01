@@ -7,7 +7,13 @@ import type {
   Metadata,
   RequestOptions,
 } from "@getvatly/sdk";
-import { type CustomerProfile, FluentError, type Wiring, assertMetadata } from "./contracts.js";
+import {
+  type CustomerProfile,
+  IncompleteInformationError,
+  InvalidInputError,
+  type Wiring,
+  assertMetadata,
+} from "./contracts.js";
 
 export class CheckoutBuilder {
   protected data: CreateCheckoutRequest;
@@ -75,7 +81,7 @@ export class CheckoutBuilder {
   /** Mode is controlled by the SDK key, never a spoofable payload flag. */
   withTestmode(testmode: boolean): this {
     if (testmode !== (this.wiring.api.mode === "test"))
-      throw new FluentError("Requested checkout mode does not match the API key.");
+      throw new InvalidInputError("Requested checkout mode does not match the API key.");
     return this;
   }
   inTestmode(): this {
@@ -90,9 +96,15 @@ export class CheckoutBuilder {
   create(overrides: Partial<CreateCheckoutRequest> = {}, opts?: RequestOptions) {
     const body = this.payload(overrides);
     if (!body.products.length || body.products.some((p) => !p.id))
-      throw new FluentError("At least one product or subscription plan is required.");
+      throw new IncompleteInformationError(
+        "At least one product or subscription plan is required.",
+        ["products"],
+      );
     if (!body.redirectUrlSuccess || !body.redirectUrlCanceled)
-      throw new FluentError("Success and cancellation redirect URLs are required.");
+      throw new IncompleteInformationError("Success and cancellation redirect URLs are required.", [
+        "redirectUrlSuccess",
+        "redirectUrlCanceled",
+      ]);
     assertMetadata(body.metadata);
     return this.wiring.api.checkouts.create(body, opts).then((checkout) =>
       Object.assign(checkout, {
@@ -110,13 +122,13 @@ export class SubscriptionBuilder extends CheckoutBuilder {
   }
   withQuantity(quantity: number): this {
     if (!Number.isSafeInteger(quantity) || quantity < 1)
-      throw new FluentError("Quantity must be a positive integer.");
+      throw new InvalidInputError("Quantity must be a positive integer.");
     this.item.quantity = quantity;
     return this;
   }
   withTrialDays(days: number): this {
     if (!Number.isSafeInteger(days) || days < 1)
-      throw new FluentError("Trial days must be a positive integer.");
+      throw new InvalidInputError("Trial days must be a positive integer.");
     this.item.trialDays = days;
     return this;
   }

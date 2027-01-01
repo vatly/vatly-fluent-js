@@ -14,7 +14,9 @@ import {
   type Repository,
   type Stored,
   type Wiring,
+  redactWebhookEvent,
   required,
+  subscriptionEndsAt,
 } from "./contracts.js";
 
 /**
@@ -32,27 +34,43 @@ export class WebhookModeMismatchError extends VatlyInvalidSignatureError {
   }
 }
 
+/** A missing, empty or blank secret, or a list holding one, counts as not configured. */
+function configuredSecret(secret: Wiring["webhookSecret"]): string | readonly string[] {
+  const secrets = typeof secret === "string" ? [secret] : (secret ?? []);
+  return secrets.length > 0 && secrets.every((s) => typeof s === "string" && s.trim() !== "")
+    ? (secret ?? [])
+    : [];
+}
+
 /** Signed snapshots are authoritative; processing does not make follow-up API requests. */
 export class WebhookProcessor {
   constructor(private readonly wiring: Wiring) {
-    required(wiring.webhookSecret, "webhookSecret");
     required(wiring.webhookCalls, "webhookCalls");
   }
+  /**
+   * A missing or blank `webhookSecret` refuses every delivery at this point, so the
+   * route can answer 503 and Vatly retries once it is set. From `@getvatly/sdk` 1.0
+   * the error is `VatlyWebhookSecretNotConfiguredError`, a `VatlyInvalidSignatureError`.
+   */
   async handle(raw: RawBody, signature: string | null, options?: VerifyOptions) {
     const event = await constructWebhookEvent(
       raw,
       signature,
-      required(this.wiring.webhookSecret, "webhookSecret"),
+      configuredSecret(this.wiring.webhookSecret),
       options,
     );
     if (event.testmode !== (this.wiring.api.mode === "test"))
       throw new WebhookModeMismatchError(event.testmode);
-    return required(this.wiring.webhookCalls, "webhookCalls").process(event, async () => {
-      if (event.known) await this.react(event);
-      for (const reaction of this.wiring.additionalWebhookReactions ?? [])
-        if (reaction.supports(event)) await reaction.handle(event);
-      await this.wiring.events?.dispatch(event);
-    });
+    return required(this.wiring.webhookCalls, "webhookCalls").process(
+      event,
+      async () => {
+        if (event.known) await this.react(event);
+        for (const reaction of this.wiring.additionalWebhookReactions ?? [])
+          if (reaction.supports(event)) await reaction.handle(event);
+        await this.wiring.events?.dispatch(event);
+      },
+      redactWebhookEvent(event),
+    );
   }
   async handleRequest(request: Request, options?: VerifyOptions) {
     return this.handle(await request.text(), request.headers.get("Vatly-Signature"), options);
@@ -88,11 +106,11 @@ export class WebhookProcessor {
         const s = event.object;
         const existing = await this.wiring.subscriptions.findByVatlyId(s.id);
         if (existing) {
-          await this.wiring.subscriptions.update(s.id, this.subscriptionFields(s));
+          await this.wiring.subscriptions.update(s.id, this.subscriptionFields(s, false));
         } else {
           const record = await this.wiring.subscriptions.store({
             ...s,
-            endsAt: s.endedAt ?? s.canceledAt,
+            endsAt: subscriptionEndsAt(s),
             hostCustomerId: await this.owner(s.customerId),
           });
           if (record)
@@ -114,18 +132,15 @@ export class WebhookProcessor {
         const repository = this.wiring.subscriptions;
         const s = event.object;
         if (!repository || !(await repository.findByVatlyId(s.id))) break;
-        let fields: Partial<LocalSubscription> = this.subscriptionFields(s);
-        if (event.eventName === "subscription.resumed") fields = { ...fields, endsAt: null };
-        if (
+        if (event.eventName === "subscription.resumed") {
+          // Only a resume ends a cancellation, whatever the snapshot's dates say.
+          await repository.update(s.id, { ...this.subscriptionFields(s, true), endsAt: null });
+          break;
+        }
+        const cancels =
           event.eventName.startsWith("subscription.canceled") ||
-          event.eventName === "subscription.cancellation_grace_period_completed"
-        )
-          fields = {
-            ...fields,
-            endsAt: s.endedAt ?? s.canceledAt,
-            cancellationReason: s.cancellationReason,
-          };
-        await repository.update(s.id, fields);
+          event.eventName === "subscription.cancellation_grace_period_completed";
+        await repository.update(s.id, this.subscriptionFields(s, cancels));
         break;
       }
       case "order.paid":
@@ -173,13 +188,26 @@ export class WebhookProcessor {
       // Scheduled changes, catalog, checkout and setup events are dispatch-only.
     }
   }
-  private subscriptionFields(s: Subscription): Partial<LocalSubscription> {
-    return {
-      subscriptionPlanId: s.subscriptionPlanId,
-      name: s.name,
-      quantity: s.quantity,
-      status: s.status,
-      ...(s.mandate ? { mandate: s.mandate } : {}),
+  /**
+   * The whole signed snapshot, with `endsAt` derived from it. A null mandate on a
+   * billing event leaves the stored mandate unchanged; `sync()` reconciles removal.
+   *
+   * Deliveries can arrive late or be retried after newer ones, so only events that
+   * change the cancellation (`authoritative`: cancellations, grace completion and
+   * resume) write the end date, cancellation time and reason, as fluent-php's
+   * update reactions never touch them. An old snapshot can then neither give an
+   * ended subscription its access back nor cancel a resumed one.
+   */
+  private subscriptionFields(s: Subscription, authoritative: boolean): Partial<LocalSubscription> {
+    const { mandate, ...snapshot } = s;
+    const fields: Partial<LocalSubscription> = {
+      ...snapshot,
+      ...(mandate ? { mandate } : {}),
+      endsAt: subscriptionEndsAt(s),
     };
+    if (!authoritative)
+      for (const key of ["endsAt", "endedAt", "canceledAt", "cancellationReason"] as const)
+        delete fields[key];
+    return fields;
   }
 }

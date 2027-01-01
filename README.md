@@ -101,9 +101,8 @@ waits for webhooks to update the local end date. `state()` derives PHP's
 active/valid/recurring/cancelled/grace/ended flags from `endsAt`; read Vatly's
 `status` separately (e.g. paused is not represented by those legacy predicates).
 
-In this alpha, cancellation reactions and `sync()` can mistake the
-cancellation request time for the grace deadline. Do not use `state()` alone to
-revoke access; see the [grace-period limitation](docs/Subscriptions.md#grace-period-limitation-in-this-alpha).
+During a grace period `endsAt` is the end of the paid period, so `state()` keeps
+reporting a valid subscription until then; see [when access ends](docs/Subscriptions.md#when-access-ends).
 
 `vatly.order(id)` memoizes the API order and exposes invoice URL, lines, reversal
 predicates, and local refund/chargeback lists. Money remains decimal-string
@@ -147,16 +146,18 @@ and recognized SDK deliveries have `known: true`; future signed event names have
 `known: false` and `object: unknown`. Check `event.known` before switching on the
 name. Unsupported deliveries skip built-in billing mutations but still go through
 transactional deduplication, custom reactions, and dispatch. Your `webhookCalls`
-driver must retain the verified envelope for audit/triage, and the dispatcher must
+driver must retain the redacted copy of the verified envelope it receives as the
+third argument for audit/triage, and the dispatcher must
 use durable storage/outbox writes before acknowledgement. A failed retention or
 reaction remains retryable; unknown events are not silently discarded. All 32
 delivery names remain available. Resource schemas are compile-time types, not
 runtime schema validation. Reconcile out-of-order snapshots with the API; this
 port does not claim event-time ordering across separate delivery ids.
 
-Catch SDK `VatlyError` subclasses unchanged; Fluent validation/wiring failures use
-`FluentError` in most cases. Missing billing-update redirects currently throw a
-plain `Error`. No PHP-style exception wrapper hides SDK status/details/cause.
+Catch SDK `VatlyError` subclasses unchanged. Fluent's own failures are typed
+subclasses of `FluentError` (`IncompleteWiringError`, `IncompleteInformationError`,
+`InvalidInputError`, `CustomerAlreadyBoundError`); see [errors](docs/Configuration.md#handle-errors-and-retries).
+No PHP-style exception wrapper hides SDK status/details/cause.
 
 ## Test helpers and edge
 
@@ -164,7 +165,7 @@ plain `Error`. No PHP-style exception wrapper hides SDK status/details/cause.
 They mutate the real test account and must only be used with explicit permission.
 For isolated tests, inject an SDK `fetch` implementation rather than inventing a
 parallel FakeVatly API. `pnpm test` exercises the public fluent surface through
-the actual installed SDK; the demo runs both packages inside real local workerd.
+the actual installed SDK.
 
 ## Publishing
 

@@ -5,6 +5,64 @@ Every alpha release may include breaking changes; pin exact versions.
 
 ## [Unreleased]
 
+### Added
+
+- `vatly.subscription(id)` acts on a subscription by its id alone. `model()`
+  returns the stored record once swap, resume or sync has saved to it, and
+  null while the subscription is not stored; `state()` throws
+  `IncompleteInformationError` while there is no record. Passing a record works
+  as before and keeps `model()` typed as `LocalSubscription`.
+- Typed errors, all subclasses of `FluentError`: `IncompleteWiringError`
+  (`dependency`), `IncompleteInformationError` (`fields`), `InvalidInputError`
+  and `CustomerAlreadyBoundError` (`hostCustomerId`, `attemptedVatlyCustomerId`,
+  `existingVatlyCustomerId`, `existingHostCustomerId`).
+- `WebhookCalls.process(event, work, retained)` receives a third argument: the
+  verified envelope with personal data redacted, for the webhook-call log. Every
+  string in the object's `customerDetails`, `billingAddress`, `shippingAddress`
+  and `mandate` becomes `"[redacted]"`, as fluent-php's `WebhookCallRedactor`
+  does. Retain `retained` instead of `event`. Existing two-argument
+  implementations keep compiling. `redactWebhookEvent()`, `REDACTED` and
+  `PERSONAL_FIELDS` are exported.
+- `subscriptionEndsAt(subscription)`, the rule Fluent uses for `endsAt`.
+- Docs: a complete Postgres webhook driver with one transaction per event,
+  `withBillingAddress()` in Checkouts, and the typed errors in Configuration.
+
+### Changed
+
+- `webhookProcessor()` no longer throws when `webhookSecret` is missing. A
+  missing, empty or blank secret refuses each delivery in `handle()` instead,
+  before anything is stored. With `@getvatly/sdk` 1.0 the error is
+  `VatlyWebhookSecretNotConfiguredError`, so the route can answer 503 and Vatly
+  retries, as the Webhooks route example does; earlier SDKs report it as an
+  invalid signature.
+- `subscription.updateBilling()` throws `IncompleteInformationError` instead of
+  a plain `Error` when a redirect URL is missing; its `fields` names which.
+- `cancel()` is documented as ending the subscription at the end of the billing
+  period, as the API does.
+
+### Fixed
+
+- A subscription in its grace period no longer looks ended at the moment of
+  cancellation. Webhook reactions and `sync()` set `endsAt` to `endedAt`; while
+  canceled but paid for, to `renewedUntil`, else `nextRenewalAt`, like
+  vatly-api-php. A canceled subscription without `endedAt` ends at
+  `canceledAt`. `state()` now reports `onGracePeriod` until the paid period ends.
+- Every subscription webhook after `subscription.started` writes the whole signed
+  snapshot, so `renewedUntil`, `nextRenewalAt`, `trialUntil`, `status` and the
+  rest of `LocalSubscription` stay current. Only cancellation, grace-completion and resume events write the
+  cancellation fields (`endsAt`, `canceledAt`, `endedAt`, `cancellationReason`),
+  as in fluent-php, so a late or retried snapshot can neither give an ended
+  subscription its access back nor cancel a resumed one.
+  A null mandate on a billing event still leaves the stored mandate unchanged.
+
+### Dependencies
+
+- The `@getvatly/sdk` peer range is `^0.3.0-alpha.6 || ^1.0.0`. With SDK 1.0,
+  `order.reversedSubtotal()`, `refundableSubtotal()`, `discountAmount()` and the
+  reversal predicates count in the currency's own minor unit (a JPY amount is
+  no longer multiplied by 100) and keep the sign of negative amounts on credit
+  orders, with no change in Fluent.
+
 ## 0.1.0-alpha.6
 
 ### Added
