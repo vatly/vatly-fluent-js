@@ -5,6 +5,18 @@ Every alpha release may include breaking changes; pin exact versions.
 
 ## [Unreleased]
 
+### Fixed
+
+- The webhook-call log no longer keeps a customer's email and name from a
+  customer event such as `customer.newsletter_consent_given`: `retained` and
+  `redactWebhookEvent()` now also redact a customer object's top-level `email`
+  and `name`, as fluent-php does. A top-level `name` on other resources, such as
+  plans and products, is kept.
+- `order.chargeback_completed` upserts the chargeback when `chargebacks` is
+  wired, like `order.chargeback_received` and `order.chargeback_reversed`. It is
+  stored with `@getvatly/sdk` 0.3, which delivers it as an unknown event, and
+  with 1.0.
+
 ### Added
 
 - `vatly.subscription(id)` acts on a subscription by its id alone. `model()`

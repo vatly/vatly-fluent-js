@@ -64,7 +64,11 @@ export class WebhookProcessor {
     return required(this.wiring.webhookCalls, "webhookCalls").process(
       event,
       async () => {
-        if (event.known) await this.react(event);
+        // @getvatly/sdk before 1.0 delivers order.chargeback_completed as an
+        // unknown event, so match its name to store it with either version.
+        if (event.eventName === "order.chargeback_completed")
+          await this.storeChargeback(event.object as Chargeback);
+        else if (event.known) await this.react(event);
         for (const reaction of this.wiring.additionalWebhookReactions ?? [])
           if (reaction.supports(event)) await reaction.handle(event);
         await this.wiring.events?.dispatch(event);
@@ -98,6 +102,10 @@ export class WebhookProcessor {
       hostCustomerId: await this.owner(object.customerId),
     });
     return { created: record !== null, record };
+  }
+  private async storeChargeback(chargeback: Chargeback) {
+    if (this.wiring.chargebacks)
+      await this.persist<Chargeback>(this.wiring.chargebacks, chargeback);
   }
   private async react(event: KnownWebhookEvent): Promise<void> {
     switch (event.eventName) {
@@ -182,8 +190,7 @@ export class WebhookProcessor {
         break;
       case "order.chargeback_received":
       case "order.chargeback_reversed":
-        if (this.wiring.chargebacks)
-          await this.persist<Chargeback>(this.wiring.chargebacks, event.object);
+        await this.storeChargeback(event.object);
         break;
       // Scheduled changes, catalog, checkout and setup events are dispatch-only.
     }

@@ -610,6 +610,50 @@ describe("signed webhook processing", () => {
     expect(h.dispatched.at(-1)?.object).toMatchObject({ customerDetails });
   });
 
+  it("redacts a customer's own email and name in the log, and keeps a plan's name", async () => {
+    const h = harness();
+    const customer = {
+      id: "customer_1",
+      resource: "customer",
+      email: "jane@example.com",
+      name: "Jane Doe",
+      newsletterConsent: { locale: "en", text: "Send me product news" },
+    };
+    const plan = { id: "subscription_plan_1", resource: "subscription_plan", name: "Pro" };
+    for (const [eventName, object] of [
+      ["customer.newsletter_consent_given", customer],
+      ["subscription_plan.archived", plan],
+    ] as const) {
+      const raw = envelope(eventName, object);
+      await h.vatly.webhookProcessor().handle(raw, signature(raw));
+    }
+    expect(h.retained.map((e) => e.object)).toEqual([
+      { ...customer, email: "[redacted]", name: "[redacted]" },
+      plan,
+    ]);
+    expect(h.dispatched.map((e) => e.object)).toEqual([customer, plan]);
+  });
+
+  it("stores a completed chargeback like a received one", async () => {
+    const h = harness();
+    const chargebacks = repo<import("./index.js").Stored<import("@getvatly/sdk").Chargeback>>();
+    h.wiring.chargebacks = { ...chargebacks, listForOrder: () => [], listForCustomer: () => [] };
+    const chargeback = {
+      id: "chargeback_1",
+      orderId: "order_1",
+      customerId: null,
+      status: "received",
+    };
+    for (const [eventName, object] of [
+      ["order.chargeback_received", chargeback],
+      ["order.chargeback_completed", { ...chargeback, status: "completed" }],
+    ] as const) {
+      const raw = envelope(eventName, object);
+      expect(await h.vatly.webhookProcessor().handle(raw, signature(raw))).toBe(true);
+    }
+    expect(chargebacks.all().map((c) => [c.id, c.status])).toEqual([["chargeback_1", "completed"]]);
+  });
+
   it("stores signed order and line discounts as delivered, unknown types included", async () => {
     const h = harness();
     const discount = {
