@@ -86,11 +86,14 @@ access deadline. `subscriptionEndsAt(subscription)` applies the same rule to any
 subscription resource. A canceled subscription without `endedAt` ends at
 `canceledAt`.
 
-`renewedUntil` only moves when a renewal is paid. If a renewal payment is still
-pending when the customer cancels, `endsAt` can be earlier than the end Vatly
-uses; `sync()` corrects it, so call it when a `subscription.updated` arrives for
-a subscription in `on_grace_period`. Check Vatly's
-`status` (`on_grace_period`) when that difference matters.
+`renewedUntil` is the end of the last paid billing period. Vatly sets it when a
+subscription starts without a trial and moves it with each paid renewal. It is
+null during a trial, and after an immediate change of interval or billing date
+until the next paid renewal; `endsAt` then uses `nextRenewalAt`. If a renewal
+payment is still pending when the customer cancels, `endsAt` can be earlier
+than the end Vatly uses; `sync()` corrects it, so call it when a
+`subscription.updated` arrives for a subscription in `on_grace_period`. Check
+Vatly's `status` (`on_grace_period`) when that difference matters.
 
 ## Update billing details
 
