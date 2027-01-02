@@ -1,7 +1,5 @@
 # @getvatly/fluent
 
-> **Alpha — under active development. Every alpha release may include breaking changes. Lock the version you install and review the release notes before upgrading.**
-
 Framework-agnostic TypeScript billing for [Vatly](https://vatly.com), the European Merchant of Record for AI, software and digital products.
 Built on `@getvatly/sdk` and ported from [vatly-fluent-php](https://github.com/vatly/vatly-fluent-php).
 No framework, database, Node builtins, or second HTTP client is required at runtime.
@@ -12,13 +10,16 @@ bindings, storage, checkouts, subscriptions, the portal, webhooks, orders, and t
 For remote field details, see the [API reference](https://docs.vatly.com/api-reference);
 the [OpenAPI spec](https://docs.vatly.com/openapi.yaml) is also available for tooling.
 
-## Alpha installation
+## Installation
 
-Install the latest alpha of both packages; `--save-exact` pins the installed versions:
+Install both packages; Fluent needs `@getvatly/sdk` 1.0 or later as a peer:
 
 ```sh
-npm install --save-exact @getvatly/sdk @getvatly/fluent
+npm install @getvatly/sdk @getvatly/fluent
 ```
+
+Fluent follows semantic versioning: minor and patch releases don't break code
+that uses the public API. See the [changelog](CHANGELOG.md) before upgrading.
 
 ## Development
 
@@ -32,7 +33,7 @@ pnpm pack
 
 Development and consumers both use the published registry SDK, not a vendored
 snapshot. Install the SDK alongside Fluent (a peer dependency). Each Fluent release
-accepts a range of SDK alphas, starting at the first one it needs, so the latest
+accepts a range of SDK versions, starting at the first one it needs, so the latest
 SDK installs alongside it. Development runs against the latest SDK.
 
 ## API-only usage
@@ -178,18 +179,17 @@ the actual installed SDK.
    environment. Stage-only permission is sufficient; no npm token, direct publish,
    or dist-tag management permission is needed.
 4. Bump the version and changelog, commit, and publish a GitHub release tagged
-   `vX.Y.Z` matching `package.json` (mark alpha releases as prereleases).
+   `vX.Y.Z` matching `package.json` (mark prerelease versions as prereleases).
    `.github/workflows/release.yml` verifies the version, runs `pnpm check`, and
    stages with `npm stage publish --provenance --access public --tag latest`.
    Pushing a Git tag alone does not trigger staging.
 5. Review the candidate in npm's **Staged Packages** tab and approve it with 2FA.
-   Approval publishes it and updates `latest`, including for alpha versions.
+   Approval publishes it and updates `latest`, including for prerelease versions.
    Approve releases in order: approving an older candidate later can move `latest`
    backwards. The staged tag cannot be changed after staging.
 
-`latest` is the supported install channel during alpha; pin exact versions for
-stability. Existing `alpha` dist-tags are legacy pointers and are not advanced by
-this workflow.
+`latest` is the supported install channel. Existing `alpha` dist-tags are legacy
+pointers and are not advanced by this workflow.
 
 See [npm staged publishing](https://docs.npmjs.com/staged-publishing) and
 [trusted publishing](https://docs.npmjs.com/trusted-publishers).

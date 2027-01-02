@@ -12,8 +12,8 @@ importers:
         specifier: ^1.9.4
         version: 1.9.4
       '@getvatly/sdk':
-        specifier: 0.3.0-alpha.8
-        version: 0.3.0-alpha.8
+        specifier: 1.0.0
+        version: 1.0.0
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.5
@@ -376,8 +376,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@getvatly/sdk@0.3.0-alpha.8':
-    resolution: {integrity: sha512-56wfQDBkP40dkvJOhNIXM+sBspQHvBYZfZ39k5QdxwaH2W4miKfIUWbpBJ9xg2+RMeKwtT49UK8Bj0uxsxqIng==}
+  '@getvatly/sdk@1.0.0':
+    resolution: {integrity: sha512-FUl2VXXsPdZ8kzNFOix+rU2+ss4ihf2ra2WbfffzIYhb5jsL/BFiDxo/i/Uyo4mBuJCw856ptHR3SPKhvixQ4A==}
     engines: {node: '>=20'}
 
   '@jridgewell/gen-mapping@0.3.13':
@@ -1089,7 +1089,7 @@ snapshots:
   '@esbuild/win32-x64@0.27.7':
     optional: true
 
-  '@getvatly/sdk@0.3.0-alpha.8': {}
+  '@getvatly/sdk@1.0.0': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

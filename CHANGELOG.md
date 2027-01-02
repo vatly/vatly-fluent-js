@@ -1,9 +1,14 @@
 # Changelog
 
 All notable changes to `@getvatly/fluent` are documented here.
-Every alpha release may include breaking changes; pin exact versions.
+This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Alpha releases before 1.0.0 could include breaking changes.
 
-## [Unreleased]
+## [1.0.0] - 2027-01-02
+
+The first stable release, at parity with vatly-fluent-php. From here on, minor
+and patch releases don't break code that uses the public API. Fluent 1.0
+requires `@getvatly/sdk` 1.0 or later as a peer.
 
 ### Fixed
 
@@ -14,8 +19,7 @@ Every alpha release may include breaking changes; pin exact versions.
   plans and products, is kept.
 - `order.chargeback_completed` upserts the chargeback when `chargebacks` is
   wired, like `order.chargeback_received` and `order.chargeback_reversed`. It is
-  stored with `@getvatly/sdk` 0.3, which delivers it as an unknown event, and
-  with 1.0.
+  stored with `@getvatly/sdk` 1.0.
 
 ### Added
 
@@ -69,7 +73,8 @@ Every alpha release may include breaking changes; pin exact versions.
 
 ### Dependencies
 
-- The `@getvatly/sdk` peer range is `^0.3.0-alpha.6 || ^1.0.0`. With SDK 1.0,
+- The `@getvatly/sdk` peer range is `^1.0.0`; development and tests run on
+  1.0.0. To upgrade from an SDK alpha, follow the SDK's `UPGRADE-1.0.md`. With SDK 1.0,
   `order.reversedSubtotal()`, `refundableSubtotal()`, `discountAmount()` and the
   reversal predicates count in the currency's own minor unit (a JPY amount is
   no longer multiplied by 100) and keep the sign of negative amounts on credit
