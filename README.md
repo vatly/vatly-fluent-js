@@ -23,7 +23,9 @@ that uses the public API. See the [changelog](CHANGELOG.md) before upgrading.
 
 ## Development
 
-Node 20+ and pnpm 9.15.0:
+Node 20+ and pnpm 10.34.11. pnpm refuses dependency versions published in the
+last day (`minimumReleaseAge` in `pnpm-workspace.yaml`), except `@getvatly/*`,
+which we publish ourselves:
 
 ```sh
 pnpm install --frozen-lockfile

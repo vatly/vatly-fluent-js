@@ -1,0 +1,10 @@
+# Don't install a version published in the last day: a hijacked release is
+# usually pulled within hours. Dependabot security updates are not delayed.
+# @getvatly/* is ours, published through 2FA-approved releases with provenance,
+# so Fluent can move to a new SDK the day it ships.
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - "@getvatly/*"
+onlyBuiltDependencies:
+  - "@biomejs/biome"
+  - esbuild
