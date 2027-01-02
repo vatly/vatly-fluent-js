@@ -22,7 +22,7 @@
   "files": ["dist", "README.md", "PORTING.md", "CHANGELOG.md", "docs", "LICENSE"],
   "sideEffects": false,
   "engines": { "node": ">=20" },
-  "packageManager": "pnpm@9.15.0",
+  "packageManager": "pnpm@10.34.11",
   "publishConfig": { "access": "public", "tag": "latest", "provenance": true },
   "scripts": {
     "build": "tsup src/index.ts --format esm,cjs --dts --clean --platform neutral --target es2022",
